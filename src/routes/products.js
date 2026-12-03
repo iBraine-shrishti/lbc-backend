@@ -1,0 +1,389 @@
+import express from "express";
+import pool from "../db/pool.js";
+import { parseBool, requireAdmin, slugify, upload } from "../utils/helpers.js";
+
+const router = express.Router();
+
+async function hydrateProducts(productRows) {
+  if (!productRows.length) return [];
+  const ids = productRows.map((p) => p.id);
+
+  const [colRes, imgRes, varRes] = await Promise.all([
+    pool.query("SELECT product_id, collection_id FROM product_collections WHERE product_id = ANY($1)", [ids]),
+    pool.query("SELECT * FROM product_images WHERE product_id = ANY($1) ORDER BY sort_order ASC, id ASC", [ids]),
+    pool.query("SELECT * FROM product_variants WHERE product_id = ANY($1) ORDER BY id ASC", [ids]),
+  ]);
+
+  const colMap = new Map();
+  for (const r of colRes.rows) {
+    if (!colMap.has(r.product_id)) colMap.set(r.product_id, []);
+    colMap.get(r.product_id).push(r.collection_id);
+  }
+
+  const imgMap = new Map();
+  for (const r of imgRes.rows) {
+    if (!imgMap.has(r.product_id)) imgMap.set(r.product_id, []);
+    imgMap.get(r.product_id).push(r);
+  }
+
+  const varMap = new Map();
+  for (const r of varRes.rows) {
+    if (!varMap.has(r.product_id)) varMap.set(r.product_id, []);
+    varMap.get(r.product_id).push({
+      ...r,
+      price: r.price !== null ? Number(r.price) : null,
+    });
+  }
+
+  return productRows.map((p) => ({
+    ...p,
+    price: Number(p.price || 0),
+    old_price: p.old_price !== null ? Number(p.old_price) : null,
+    rating: Number(p.rating || 0),
+    collections: colMap.get(p.id) || [],
+    images: imgMap.get(p.id) || [],
+    gallery_images: imgMap.get(p.id) || [],
+    variants: varMap.get(p.id) || [],
+  }));
+}
+
+// GET /api/products/
+router.get("/products", async (req, res) => {
+  try {
+    const search = (req.query.search || "").trim().toLowerCase();
+    let result;
+    if (search) {
+      result = await pool.query(
+        `SELECT * FROM products
+         WHERE LOWER(title) LIKE $1 OR LOWER(slug) LIKE $1 OR LOWER(sku) LIKE $1 OR LOWER(category) LIKE $1
+         ORDER BY id DESC`,
+        [`%${search}%`]
+      );
+    } else {
+      result = await pool.query("SELECT * FROM products ORDER BY id DESC");
+    }
+    const hydrated = await hydrateProducts(result.rows);
+    res.json(hydrated);
+  } catch (err) {
+    console.error("Get products error:", err);
+    res.status(500).json({ error: "Failed to fetch products" });
+  }
+});
+
+// GET /api/products/:slug/
+router.get("/products/:slug", async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const result = await pool.query(
+      "SELECT * FROM products WHERE slug = $1 OR id::text = $1 LIMIT 1",
+      [slug]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: "Product not found" });
+    const [hydrated] = await hydrateProducts(result.rows);
+    res.json(hydrated);
+  } catch (err) {
+    console.error("Get product error:", err);
+    res.status(500).json({ error: "Failed to fetch product" });
+  }
+});
+
+// POST /api/products/
+router.post("/products", requireAdmin, upload.any(), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const body = req.body || {};
+    const files = req.files || [];
+
+    const title = body.title || "Untitled Product";
+    const baseSlug = body.slug ? slugify(body.slug) : slugify(title);
+    const slugCheck = await client.query("SELECT id FROM products WHERE slug = $1", [baseSlug]);
+    const finalSlug = slugCheck.rows.length > 0 ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+
+    const mainFile = files.find((f) => f.fieldname === "image");
+    const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image || "";
+
+    const insertRes = await client.query(
+      `INSERT INTO products
+       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, specifications, image)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+       RETURNING *`,
+      [
+        title,
+        finalSlug,
+        body.weight || "",
+        body.category || "Accessories",
+        body.description || "",
+        body.long_description || "",
+        Number(body.price) || 0,
+        body.old_price ? Number(body.old_price) : null,
+        Number(body.rating) || 0,
+        parseBool(body.is_sale, false),
+        parseInt(body.stock_quantity, 10) || 25,
+        body.sku || "",
+        body.video_url || "",
+        body.instagram_reel || "",
+        body.color || "",
+        body.material || "",
+        body.size || "",
+        body.vendor || "lbcmoto.com",
+        body.model_number || "",
+        body.feature || "",
+        body.specifications || "",
+        mainImage,
+      ]
+    );
+    const product = insertRes.rows[0];
+
+    // Collections
+    const rawCols = body.collections;
+    const colIds = Array.isArray(rawCols)
+      ? rawCols.map((c) => parseInt(c, 10)).filter(Boolean)
+      : rawCols
+      ? [parseInt(rawCols, 10)].filter(Boolean)
+      : [];
+    for (const cid of colIds) {
+      await client.query(
+        "INSERT INTO product_collections (product_id, collection_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [product.id, cid]
+      );
+    }
+
+    // Gallery images
+    const galleryFiles = files.filter((f) => f.fieldname === "gallery_images");
+    for (let i = 0; i < galleryFiles.length; i++) {
+      await client.query(
+        "INSERT INTO product_images (product_id, image, sort_order) VALUES ($1, $2, $3)",
+        [product.id, `/uploads/${galleryFiles[i].filename}`, i]
+      );
+    }
+
+    // Variants
+    if (body.variants_data) {
+      const variants = JSON.parse(body.variants_data);
+      for (let i = 0; i < variants.length; i++) {
+        const v = variants[i];
+        const vFile = files.find((f) => f.fieldname === `variant_image_${i}`);
+        const vImg = vFile ? `/uploads/${vFile.filename}` : v.image_url || v.image || null;
+        await client.query(
+          `INSERT INTO product_variants (product_id, color, color_code, price, stock_quantity, sku, image)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [
+            product.id,
+            v.color || `Option ${i + 1}`,
+            v.color_code || null,
+            v.price !== null && v.price !== "" ? Number(v.price) : null,
+            parseInt(v.stock_quantity, 10) || 0,
+            v.sku || null,
+            vImg,
+          ]
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+    const [hydrated] = await hydrateProducts([product]);
+    res.status(201).json(hydrated);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Create product error:", err);
+    res.status(500).json({ error: "Failed to create product" });
+  } finally {
+    client.release();
+  }
+});
+
+// PATCH / PUT /api/products/:slug/
+router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { slug } = req.params;
+    const existingRes = await client.query(
+      "SELECT * FROM products WHERE slug = $1 OR id::text = $1 LIMIT 1",
+      [slug]
+    );
+    if (!existingRes.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Product not found" });
+    }
+    const cur = existingRes.rows[0];
+    const body = req.body || {};
+    const files = req.files || [];
+
+    const mainFile = files.find((f) => f.fieldname === "image");
+    const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image !== undefined ? body.image : cur.image;
+
+    const updatedRes = await client.query(
+      `UPDATE products SET
+        title = $1, weight = $2, category = $3, description = $4, long_description = $5,
+        price = $6, old_price = $7, rating = $8, is_sale = $9, stock_quantity = $10,
+        sku = $11, video_url = $12, instagram_reel = $13, color = $14, material = $15,
+        size = $16, vendor = $17, model_number = $18, feature = $19, specifications = $20,
+        image = $21, updated_at = NOW()
+       WHERE id = $22 RETURNING *`,
+      [
+        body.title !== undefined ? body.title : cur.title,
+        body.weight !== undefined ? body.weight : cur.weight,
+        body.category !== undefined ? body.category : cur.category,
+        body.description !== undefined ? body.description : cur.description,
+        body.long_description !== undefined ? body.long_description : cur.long_description,
+        body.price !== undefined ? Number(body.price) : Number(cur.price),
+        body.old_price !== undefined ? (body.old_price ? Number(body.old_price) : null) : cur.old_price,
+        body.rating !== undefined ? Number(body.rating) : Number(cur.rating),
+        body.is_sale !== undefined ? parseBool(body.is_sale) : cur.is_sale,
+        body.stock_quantity !== undefined ? parseInt(body.stock_quantity, 10) : cur.stock_quantity,
+        body.sku !== undefined ? body.sku : cur.sku,
+        body.video_url !== undefined ? body.video_url : cur.video_url,
+        body.instagram_reel !== undefined ? body.instagram_reel : cur.instagram_reel,
+        body.color !== undefined ? body.color : cur.color,
+        body.material !== undefined ? body.material : cur.material,
+        body.size !== undefined ? body.size : cur.size,
+        body.vendor !== undefined ? body.vendor : cur.vendor,
+        body.model_number !== undefined ? body.model_number : cur.model_number,
+        body.feature !== undefined ? body.feature : cur.feature,
+        body.specifications !== undefined ? body.specifications : cur.specifications,
+        mainImage,
+        cur.id,
+      ]
+    );
+
+    if (body.collections !== undefined) {
+      await client.query("DELETE FROM product_collections WHERE product_id = $1", [cur.id]);
+      const rawCols = body.collections;
+      const colIds = Array.isArray(rawCols)
+        ? rawCols.map((c) => parseInt(c, 10)).filter(Boolean)
+        : rawCols
+        ? [parseInt(rawCols, 10)].filter(Boolean)
+        : [];
+      for (const cid of colIds) {
+        await client.query(
+          "INSERT INTO product_collections (product_id, collection_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+          [cur.id, cid]
+        );
+      }
+    }
+
+    if (body.reordered_image_ids) {
+      const ids = JSON.parse(body.reordered_image_ids);
+      for (let i = 0; i < ids.length; i++) {
+        await client.query("UPDATE product_images SET sort_order = $1 WHERE id = $2 AND product_id = $3", [i, ids[i], cur.id]);
+      }
+    }
+
+    const galleryFiles = files.filter((f) => f.fieldname === "gallery_images");
+    for (let i = 0; i < galleryFiles.length; i++) {
+      await client.query(
+        "INSERT INTO product_images (product_id, image, sort_order) VALUES ($1, $2, $3)",
+        [cur.id, `/uploads/${galleryFiles[i].filename}`, 100 + i]
+      );
+    }
+
+    if (body.variants_data !== undefined) {
+      await client.query("DELETE FROM product_variants WHERE product_id = $1", [cur.id]);
+      const variants = JSON.parse(body.variants_data);
+      for (let i = 0; i < variants.length; i++) {
+        const v = variants[i];
+        const vFile = files.find((f) => f.fieldname === `variant_image_${i}`);
+        const vImg = vFile ? `/uploads/${vFile.filename}` : v.image_url || v.image || null;
+        await client.query(
+          `INSERT INTO product_variants (product_id, color, color_code, price, stock_quantity, sku, image)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [
+            cur.id,
+            v.color || `Option ${i + 1}`,
+            v.color_code || null,
+            v.price !== null && v.price !== "" ? Number(v.price) : null,
+            parseInt(v.stock_quantity, 10) || 0,
+            v.sku || null,
+            vImg,
+          ]
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+    const [hydrated] = await hydrateProducts([updatedRes.rows[0]]);
+    res.json(hydrated);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Update product error:", err);
+    res.status(500).json({ error: "Failed to update product" });
+  } finally {
+    client.release();
+  }
+});
+
+router.put("/products/:slug", requireAdmin, upload.any(), (req, res, next) => {
+  req.method = "PATCH";
+  router.handle(req, res, next);
+});
+
+// DELETE /api/products/:slug/
+router.delete("/products/:slug", requireAdmin, async (req, res) => {
+  try {
+    const { slug } = req.params;
+    await pool.query("DELETE FROM products WHERE slug = $1 OR id::text = $1", [slug]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete product error:", err);
+    res.status(500).json({ error: "Failed to delete product" });
+  }
+});
+
+// DELETE /api/product-images/:id/
+router.delete("/product-images/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM product_images WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete product image error:", err);
+    res.status(500).json({ error: "Failed to delete image" });
+  }
+});
+
+// GET /api/reviews/?product=...
+router.get("/reviews", async (req, res) => {
+  try {
+    const productId = req.query.product;
+    const result = productId
+      ? await pool.query("SELECT * FROM reviews WHERE product_id = $1 ORDER BY created_at DESC", [productId])
+      : await pool.query("SELECT * FROM reviews ORDER BY created_at DESC");
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Get reviews error:", err);
+    res.status(500).json({ error: "Failed to fetch reviews" });
+  }
+});
+
+// POST /api/reviews/
+router.post("/reviews", async (req, res) => {
+  try {
+    const { product, product_id, author, bike = "", rating = 5, title = "", comment = "" } = req.body || {};
+    const pid = product_id || product;
+    if (!pid || !author) return res.status(400).json({ error: "Product and author are required" });
+
+    const result = await pool.query(
+      `INSERT INTO reviews (product_id, author, bike, rating, title, comment)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [pid, author, bike, parseInt(rating, 10) || 5, title, comment]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error("Create review error:", err);
+    res.status(500).json({ error: "Failed to create review" });
+  }
+});
+
+// DELETE /api/reviews/:id/
+router.delete("/reviews/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM reviews WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete review error:", err);
+    res.status(500).json({ error: "Failed to delete review" });
+  }
+});
+
+export default router;

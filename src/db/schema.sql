@@ -1,0 +1,191 @@
+-- LBC Moto PostgreSQL Schema (Shared between lbc-admin and lbcmoto-frontend)
+
+CREATE TABLE IF NOT EXISTS admin_users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  username VARCHAR(120) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(50) DEFAULT 'Super Admin',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS collections (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) UNIQUE,
+  category VARCHAR(120) DEFAULT 'Accessories',
+  description TEXT DEFAULT '',
+  image TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) UNIQUE NOT NULL,
+  weight VARCHAR(80) DEFAULT '',
+  category VARCHAR(120) DEFAULT 'Accessories',
+  description TEXT DEFAULT '',
+  long_description TEXT DEFAULT '',
+  price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  old_price NUMERIC(12, 2),
+  rating NUMERIC(3, 2) DEFAULT 5.0,
+  is_sale BOOLEAN DEFAULT FALSE,
+  stock_quantity INTEGER DEFAULT 25,
+  sku VARCHAR(120) DEFAULT '',
+  video_url TEXT DEFAULT '',
+  instagram_reel TEXT DEFAULT '',
+  color VARCHAR(120) DEFAULT '',
+  material VARCHAR(120) DEFAULT '',
+  size VARCHAR(120) DEFAULT '',
+  vendor VARCHAR(120) DEFAULT 'lbcmoto.com',
+  model_number VARCHAR(120) DEFAULT '',
+  feature TEXT DEFAULT '',
+  specifications TEXT DEFAULT '',
+  image TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS product_collections (
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  PRIMARY KEY (product_id, collection_id)
+);
+
+CREATE TABLE IF NOT EXISTS product_images (
+  id SERIAL PRIMARY KEY,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  image TEXT NOT NULL,
+  sort_order INTEGER DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS product_variants (
+  id SERIAL PRIMARY KEY,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  color VARCHAR(120) NOT NULL,
+  color_code VARCHAR(50),
+  price NUMERIC(12, 2),
+  stock_quantity INTEGER DEFAULT 10,
+  sku VARCHAR(120),
+  image TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id SERIAL PRIMARY KEY,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  author VARCHAR(150) NOT NULL,
+  bike VARCHAR(150) DEFAULT '',
+  rating INTEGER DEFAULT 5,
+  title VARCHAR(255) DEFAULT '',
+  comment TEXT DEFAULT '',
+  verified BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id SERIAL PRIMARY KEY,
+  first_name VARCHAR(120) DEFAULT '',
+  last_name VARCHAR(120) DEFAULT '',
+  email VARCHAR(255) UNIQUE NOT NULL,
+  phone VARCHAR(50) DEFAULT '',
+  address TEXT DEFAULT '',
+  city VARCHAR(120) DEFAULT '',
+  state VARCHAR(120) DEFAULT '',
+  pincode VARCHAR(30) DEFAULT '',
+  country VARCHAR(100) DEFAULT 'India',
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id SERIAL PRIMARY KEY,
+  order_number VARCHAR(80) UNIQUE,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  full_name VARCHAR(255) NOT NULL,
+  email VARCHAR(255) NOT NULL,
+  phone VARCHAR(50) DEFAULT '',
+  address TEXT DEFAULT '',
+  city VARCHAR(120) DEFAULT '',
+  state VARCHAR(120) DEFAULT '',
+  pincode VARCHAR(30) DEFAULT '',
+  country VARCHAR(100) DEFAULT 'India',
+  payment_method VARCHAR(80) DEFAULT 'Prepaid',
+  is_paid BOOLEAN DEFAULT FALSE,
+  status VARCHAR(80) DEFAULT 'Pending',
+  subtotal NUMERIC(12, 2) DEFAULT 0,
+  discount_amount NUMERIC(12, 2) DEFAULT 0,
+  coupon_code VARCHAR(80) DEFAULT '',
+  shipping_fee NUMERIC(12, 2) DEFAULT 0,
+  total_price NUMERIC(12, 2) DEFAULT 0,
+  tracking_number VARCHAR(150) DEFAULT '',
+  courier_name VARCHAR(120) DEFAULT '',
+  tracking_url TEXT DEFAULT '',
+  notes TEXT DEFAULT '',
+  is_deleted BOOLEAN DEFAULT FALSE,
+  deleted_at TIMESTAMPTZ,
+  deleted_by VARCHAR(120),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  title VARCHAR(255) NOT NULL,
+  image TEXT DEFAULT '',
+  price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  quantity INTEGER NOT NULL DEFAULT 1,
+  color VARCHAR(120) DEFAULT '',
+  size VARCHAR(120) DEFAULT '',
+  material VARCHAR(120) DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS coupons (
+  id SERIAL PRIMARY KEY,
+  code VARCHAR(100) UNIQUE NOT NULL,
+  discount_percentage NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  valid_from TIMESTAMPTZ,
+  valid_to TIMESTAMPTZ,
+  minimum_purchase_amount NUMERIC(12, 2) DEFAULT 0,
+  applies_to VARCHAR(50) DEFAULT 'all',
+  products JSONB DEFAULT '[]'::jsonb,
+  categories JSONB DEFAULT '[]'::jsonb,
+  collections JSONB DEFAULT '[]'::jsonb,
+  variants JSONB DEFAULT '[]'::jsonb,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS blog_categories (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(150) UNIQUE NOT NULL,
+  slug VARCHAR(180) UNIQUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS blog_posts (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) UNIQUE,
+  content TEXT DEFAULT '',
+  image TEXT DEFAULT '',
+  category_id INTEGER REFERENCES blog_categories(id) ON DELETE SET NULL,
+  is_published BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS faqs (
+  id SERIAL PRIMARY KEY,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  sort_order INTEGER DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
