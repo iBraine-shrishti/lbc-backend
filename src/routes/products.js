@@ -51,17 +51,24 @@ async function hydrateProducts(productRows) {
 router.get("/products", async (req, res) => {
   try {
     const search = (req.query.search || "").trim().toLowerCase();
-    let result;
+    const category = (req.query.category || "").trim().toLowerCase();
+    const conditions = [];
+    const params = [];
+
     if (search) {
-      result = await pool.query(
-        `SELECT * FROM products
-         WHERE LOWER(title) LIKE $1 OR LOWER(slug) LIKE $1 OR LOWER(sku) LIKE $1 OR LOWER(category) LIKE $1
-         ORDER BY id DESC`,
-        [`%${search}%`]
+      params.push(`%${search}%`);
+      conditions.push(
+        `(LOWER(title) LIKE $${params.length} OR LOWER(slug) LIKE $${params.length} OR LOWER(sku) LIKE $${params.length} OR LOWER(category) LIKE $${params.length})`
       );
-    } else {
-      result = await pool.query("SELECT * FROM products ORDER BY id DESC");
     }
+
+    if (category && category !== "all") {
+      params.push(`%${category}%`);
+      conditions.push(`LOWER(category) LIKE $${params.length}`);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const result = await pool.query(`SELECT * FROM products ${where} ORDER BY id DESC`, params);
     const hydrated = await hydrateProducts(result.rows);
     res.json(hydrated);
   } catch (err) {

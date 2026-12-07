@@ -311,4 +311,41 @@ router.delete("/blog/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// --- NEWSLETTER ---
+router.post("/newsletter", async (req, res) => {
+  try {
+    const email = (req.body?.email || "").trim().toLowerCase();
+    if (!email || !email.includes("@")) {
+      return res.status(400).json({ error: "Valid email is required" });
+    }
+    await pool.query(
+      "INSERT INTO newsletter_subscribers (email) VALUES ($1) ON CONFLICT (email) DO NOTHING",
+      [email]
+    );
+    res.status(201).json({ success: true, email });
+  } catch (err) {
+    console.error("Newsletter error:", err);
+    res.status(500).json({ error: "Failed to subscribe" });
+  }
+});
+
+// --- CONTACT INQUIRIES ---
+router.post("/contact", async (req, res) => {
+  try {
+    const { name = "", email = "", phone = "", bikeModel = "", subject = "", message = "" } = req.body || {};
+    if (!name.trim() || !email.trim() || !message.trim()) {
+      return res.status(400).json({ error: "Name, email, and message are required" });
+    }
+    const result = await pool.query(
+      `INSERT INTO contact_inquiries (name, email, phone, bike_model, subject, message)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [name.trim(), email.trim(), phone.trim(), bikeModel.trim(), subject.trim(), message.trim()]
+    );
+    res.status(201).json({ success: true, inquiry: result.rows[0] });
+  } catch (err) {
+    console.error("Contact inquiry error:", err);
+    res.status(500).json({ error: "Failed to submit inquiry" });
+  }
+});
+
 export default router;
