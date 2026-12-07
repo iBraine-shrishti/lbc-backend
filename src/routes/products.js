@@ -331,6 +331,24 @@ router.delete("/products/:slug", requireAdmin, async (req, res) => {
   }
 });
 
+// PATCH /api/product-images/:id/
+router.patch("/product-images/:id", requireAdmin, async (req, res) => {
+  try {
+    const { color = null, sort_order } = req.body || {};
+    const result = await pool.query(
+      `UPDATE product_images
+       SET color = COALESCE($1, color), sort_order = COALESCE($2, sort_order)
+       WHERE id = $3 RETURNING *`,
+      [color, sort_order !== undefined ? parseInt(sort_order, 10) : null, req.params.id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: "Image not found" });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Update product image error:", err);
+    res.status(500).json({ error: "Failed to update image" });
+  }
+});
+
 // DELETE /api/product-images/:id/
 router.delete("/product-images/:id", requireAdmin, async (req, res) => {
   try {

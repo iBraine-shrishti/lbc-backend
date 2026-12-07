@@ -34,7 +34,9 @@ router.get("/orders/latest-alerts", requireAdmin, async (_req, res) => {
     const result = await pool.query(
       "SELECT id, order_number, full_name, total_price, status, is_paid, created_at FROM orders WHERE is_deleted = FALSE ORDER BY id DESC LIMIT 5"
     );
-    res.json(result.rows.map((o) => ({ ...o, total_price: Number(o.total_price || 0) })));
+    const orders = result.rows.map((o) => ({ ...o, total_price: Number(o.total_price || 0) }));
+    const latest_id = orders.length > 0 ? orders[0].id : 0;
+    res.json({ latest_id, orders });
   } catch (err) {
     console.error("Latest alerts error:", err);
     res.status(500).json({ error: "Failed to fetch order alerts" });
@@ -282,8 +284,8 @@ router.all("/orders/:id/tracking", requireAdmin, async (req, res) => {
   }
 });
 
-// POST /api/orders/:id/edit-items/
-router.post("/orders/:id/edit-items", requireAdmin, async (req, res) => {
+// POST / PATCH /api/orders/:id/edit-items/
+router.all("/orders/:id/edit-items", requireAdmin, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
