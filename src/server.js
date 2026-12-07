@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 
 import pool from "./db/pool.js";
 import { initDatabase } from "./db/init.js";
+import { UPLOADS_DIR } from "./utils/helpers.js";
 import authRoutes from "./routes/auth.js";
 import productsRoutes from "./routes/products.js";
 import collectionsRoutes from "./routes/collections.js";
@@ -30,14 +31,31 @@ app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 // Static media serving for uploaded images & frontend product assets
-app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
+app.use("/uploads", express.static(UPLOADS_DIR));
 app.use("/images", express.static(path.resolve(__dirname, "../public/images")));
 
-// Health Check
+let dbInitialized = false;
+app.use(async (_req, _res, next) => {
+  if (!dbInitialized) {
+    try {
+      await initDatabase();
+      dbInitialized = true;
+    } catch (err) {
+      console.error("Lazy DB init error:", err);
+    }
+  }
+  next();
+});
+
+// Root & Health Check
+app.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "lbc-backend", engine: "postgresql" });
+});
+
 app.get("/api/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
-    res.json({ status: "ok", database: "lbcmoto", engine: "postgresql" });
+    res.json({ status: "ok", database: process.env.PGDATABASE || "defaultdb", engine: "postgresql" });
   } catch (err) {
     res.status(500).json({ status: "error", error: err.message });
   }
@@ -51,17 +69,21 @@ app.use("/api", ordersRoutes);
 app.use("/api/customers", customersRoutes);
 app.use("/api", marketingRoutes);
 
-async function start() {
-  try {
-    await initDatabase();
-    app.listen(PORT, () => {
-      console.log(`LBC Moto Backend running on http://localhost:${PORT}`);
-      console.log(`PostgreSQL Database: ${process.env.PGDATABASE || "lbcmoto"} on ${process.env.PGHOST || "localhost"}:${process.env.PGPORT || 5432}`);
+if (process.env.VERCEL !== "1") {
+  initDatabase()
+    .then(() => {
+      dbInitialized = true;
+      app.listen(PORT, () => {
+        console.log(`LBC Moto Backend running on http://localhost:${PORT}`);
+        console.log(
+          `PostgreSQL Database: ${process.env.PGDATABASE || "lbcmoto"} on ${process.env.PGHOST || "localhost"}:${process.env.PGPORT || 5432}`
+        );
+      });
+    })
+    .catch((err) => {
+      console.error("Failed to start server:", err);
+      process.exit(1);
     });
-  } catch (err) {
-    console.error("Failed to start server:", err);
-    process.exit(1);
-  }
 }
 
-start();
+export default app;
