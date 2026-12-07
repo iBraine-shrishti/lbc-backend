@@ -25,74 +25,134 @@ export async function initDatabase() {
     [adminEmail, "LBC Admin", hashPassword(adminPassword), "Super Admin"]
   );
 
-  // 2. Seed Collections if empty
-  const colCheck = await pool.query("SELECT COUNT(*)::int AS cnt FROM collections");
-  if (colCheck.rows[0].cnt === 0) {
-    const seedCollections = [
-      {
-        title: "Top Selling Items",
-        slug: "top-selling-items",
-        category: "Accessories",
-        description: JSON.stringify([
-          "garmin-zumo-xt2",
-          "bmw-bm6-dashcam-series",
-          "bmw-s5-pro-display",
-          "b3-elite-dashcam-radar"
-        ]),
-        image: "/images/LBC-MOTO.webp",
-      },
-      {
-        title: "LBC MOTO Navigation & Radar",
-        slug: "lbc-moto-navigation-radar",
-        category: "Accessories",
-        description: "Integrated HUD, Realtime TPMS & Dual Blind-Spot Radar Systems",
-        image: "/images/LBC-MOTO.webp",
-      },
-      {
-        title: "CARPURIDE Navigation",
-        slug: "carpuride-navigation",
-        category: "Accessories",
-        description: "Wireless Apple CarPlay & Android Auto Motorcycle Screens",
-        image: "/images/Carpuride.webp",
-      },
-      {
-        title: "AOOCCI Navigation",
-        slug: "aoocci-navigation",
-        category: "Accessories",
-        description: "Dual 4K Sony Sensor Recording Cockpit Displays & GPS Dashcams",
-        image: "/images/Aoocci.webp",
-      },
-      {
-        title: "ASMAX Intercoms and Chin Mounts",
-        slug: "asmax-intercoms-chin-mounts",
-        category: "Accessories",
-        description: "Dynamic 10-rider voice mesh communication & ENC audio",
-        image: "/images/INTERCOMS.webp",
-      },
-      {
-        title: "Auxiliary Lights / Fog Lights",
-        slug: "auxiliary-lights-fog-lights",
-        category: "Accessories",
-        description: "High-intensity dual LED projectors & amber fog pods",
-        image: "/images/Auxiliary-Lights.webp",
-      },
-      {
-        title: "Motorcycle Bags & Covers",
-        slug: "motorcycle-bags-covers",
-        category: "Touring & Luggage",
-        description: "Heavy-duty 45L aluminium panniers & waterproof tail packs",
-        image: "/images/Motorcycle-Bags.webp",
-      },
-    ];
+  // 2. Seed all 15 LBC Moto Categories / Collections + Top Selling Items
+  const seedCollections = [
+    {
+      title: "Top Selling Items",
+      slug: "top-selling-items",
+      category: "LBC MOTO Navigation & Radar",
+      description: JSON.stringify([
+        "garmin-zumo-xt2",
+        "bmw-bm6-dashcam-series",
+        "bmw-s5-pro-display",
+        "b3-elite-dashcam-radar"
+      ]),
+      image: "/images/LBC-MOTO.webp",
+    },
+    {
+      title: "LBC MOTO Navigation & Radar",
+      slug: "lbc-moto-navigation-radar",
+      category: "LBC MOTO Navigation & Radar",
+      description: "Integrated HUD, Realtime TPMS & Dual Blind-Spot Radar Systems",
+      image: "/images/LBC-MOTO.webp",
+    },
+    {
+      title: "CARPURIDE Navigation",
+      slug: "carpuride-navigation",
+      category: "CARPURIDE Navigation",
+      description: "Wireless Apple CarPlay & Android Auto Motorcycle Screens (W502 / W702)",
+      image: "/images/Carpuride.webp",
+    },
+    {
+      title: "AOOCCI Navigation",
+      slug: "aoocci-navigation",
+      category: "AOOCCI Navigation",
+      description: "Dual 4K Sony Sensor Recording Cockpit Displays & GPS Dashcams",
+      image: "/images/Aoocci.webp",
+    },
+    {
+      title: "Navigation Accessories & Spares",
+      slug: "navigation-accessories-spares",
+      category: "Navigation Accessories & Spares",
+      description: "Vibration-damped handlebar mounts, quick docks, sunshades & harnesses",
+      image: "/images/products/quad-lock-mount.webp",
+    },
+    {
+      title: "ASMAX Intercoms and Chin Mounts",
+      slug: "asmax-intercoms-chin-mounts",
+      category: "ASMAX Intercoms and Chin Mounts",
+      description: "Dynamic 10-rider voice mesh communication, ENC audio & aerodynamic chin docks",
+      image: "/images/INTERCOMS.webp",
+    },
+    {
+      title: "Auxiliary Lights / Fog Lights",
+      slug: "auxiliary-lights-fog-lights",
+      category: "Auxiliary Lights / Fog Lights",
+      description: "High-intensity dual LED projectors, amber fog pods & smart wiring relays",
+      image: "/images/Auxiliary-Lights.webp",
+    },
+    {
+      title: "Motorcycle Bags & Covers",
+      slug: "motorcycle-bags-covers",
+      category: "Motorcycle Bags & Covers",
+      description: "Heavy-duty 45L aluminium panniers, waterproof tail packs & all-weather bike covers",
+      image: "/images/Motorcycle-Bags.webp",
+    },
+    {
+      title: "Charging Accessories",
+      slug: "charging-accessories",
+      category: "Charging Accessories",
+      description: "Dual USB Type-C handlebar fast chargers, magnetic docks & battery monitors",
+      image: "/images/Charging-Accessories.webp",
+    },
+    {
+      title: "Motorcycle Spares",
+      slug: "motorcycle-spares",
+      category: "Motorcycle Spares",
+      description: "High-friction brake pads, CNC levers, clutch cables & track master kits",
+      image: "/images/Motorcycle-Spares.webp",
+    },
+    {
+      title: "Riding Jersey & Balaclavas",
+      slug: "riding-jersey-balaclavas",
+      category: "Riding Jersey & Balaclavas",
+      description: "Aerodynamic UV-shielded riding jerseys, thermal balaclavas & neck gaiters",
+      image: "/images/categories/riding-jerseys.webp",
+    },
+    {
+      title: "Men T-shirts",
+      slug: "men-tshirts",
+      category: "Men T-shirts",
+      description: "Signature compass graphic tees, bio-washed combed cotton rider lifestyle tees",
+      image: "/images/T-shirts.webp",
+    },
+    {
+      title: "Women T-shirts",
+      slug: "women-tshirts",
+      category: "Women T-shirts",
+      description: "Tailored comfort fit adventure tees for women motorcyclists & explorers",
+      image: "/images/categories/Women-T-shirts.jpg",
+    },
+    {
+      title: "Plus & Oversized T-shirts",
+      slug: "plus-oversized-tshirts",
+      category: "Plus & Oversized T-shirts",
+      description: "Relaxed drop-shoulder heavyweight 240 GSM street & ride graphic tees",
+      image: "/images/categories/Plus-&-Oversized.jpg",
+    },
+    {
+      title: "JACKETS & PULLOVERS",
+      slug: "jackets-pullovers",
+      category: "JACKETS & PULLOVERS",
+      description: "Heavyweight adventure riding hoodies, insulated softshell windbreakers & pullovers",
+      image: "/images/categories/JACKETS-&-PULLOVERS.jpg",
+    },
+    {
+      title: "Caps | Badges | More",
+      slug: "caps-badges-more",
+      category: "Caps | Badges | More",
+      description: "Curved snapback caps, embroidered iron-on adventure patches, keychains & badges",
+      image: "/images/categories/Caps-Badges-More.jpg",
+    },
+  ];
 
-    for (const c of seedCollections) {
-      await pool.query(
-        `INSERT INTO collections (title, slug, category, description, image)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (slug) DO NOTHING`,
-        [c.title, c.slug, c.category, c.description, c.image]
-      );
-    }
+  for (const c of seedCollections) {
+    await pool.query(
+      `INSERT INTO collections (title, slug, category, description, image)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (slug) DO NOTHING`,
+      [c.title, c.slug, c.category, c.description, c.image]
+    );
   }
 
   // 3. Seed Products if empty
