@@ -43,8 +43,11 @@ CREATE TABLE IF NOT EXISTS products (
   model_number VARCHAR(120) DEFAULT '',
   feature TEXT DEFAULT '',
   features JSONB DEFAULT '[]'::jsonb,
+  tech_chips JSONB DEFAULT '[]'::jsonb,
   bundles JSONB DEFAULT '[]'::jsonb,
   in_the_box JSONB DEFAULT '[]'::jsonb,
+  show_warranty_disclaimer BOOLEAN DEFAULT TRUE,
+  tab_visibility JSONB DEFAULT '{"features":true,"specs":true,"inTheBox":true,"reviews":true}'::jsonb,
   specifications TEXT DEFAULT '',
   image TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -52,8 +55,11 @@ CREATE TABLE IF NOT EXISTS products (
 );
 
 ALTER TABLE products ADD COLUMN IF NOT EXISTS features JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS tech_chips JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS in_the_box JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS show_warranty_disclaimer BOOLEAN DEFAULT TRUE;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS tab_visibility JSONB DEFAULT '{"features":true,"specs":true,"inTheBox":true,"reviews":true}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS product_collections (
   product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,

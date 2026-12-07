@@ -107,6 +107,19 @@ function safeJsonParse(val, fallback) {
   return fallback;
 }
 
+function safeJsonObject(val, fallback) {
+  if (val && typeof val === "object" && !Array.isArray(val)) return val;
+  if (typeof val === "string" && val.trim()) {
+    try {
+      const parsed = JSON.parse(val);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
 // POST /api/products/
 router.post("/products", requireAdmin, upload.any(), async (req, res) => {
   const client = await pool.connect();
@@ -124,13 +137,18 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image || "";
 
     const featuresJson = JSON.stringify(safeJsonParse(body.features, []));
+    const techChipsJson = JSON.stringify(safeJsonParse(body.tech_chips, []));
     const bundlesJson = JSON.stringify(safeJsonParse(body.bundles, []));
     const inTheBoxJson = JSON.stringify(safeJsonParse(body.in_the_box, []));
+    const showWarranty = parseBool(body.show_warranty_disclaimer, true);
+    const tabVisibilityJson = JSON.stringify(
+      safeJsonObject(body.tab_visibility, { features: true, specs: true, inTheBox: true, reviews: true })
+    );
 
     const insertRes = await client.query(
       `INSERT INTO products
-       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, bundles, in_the_box, specifications, image)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, tech_chips, bundles, in_the_box, show_warranty_disclaimer, tab_visibility, specifications, image)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
        RETURNING *`,
       [
         title,
@@ -154,8 +172,11 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
         body.model_number || "",
         body.feature || "",
         featuresJson,
+        techChipsJson,
         bundlesJson,
         inTheBoxJson,
+        showWarranty,
+        tabVisibilityJson,
         body.specifications || "",
         mainImage,
       ]
@@ -242,8 +263,13 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
     const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image !== undefined ? body.image : cur.image;
 
     const featuresJson = body.features !== undefined ? JSON.stringify(safeJsonParse(body.features, [])) : JSON.stringify(cur.features || []);
+    const techChipsJson = body.tech_chips !== undefined ? JSON.stringify(safeJsonParse(body.tech_chips, [])) : JSON.stringify(cur.tech_chips || []);
     const bundlesJson = body.bundles !== undefined ? JSON.stringify(safeJsonParse(body.bundles, [])) : JSON.stringify(cur.bundles || []);
     const inTheBoxJson = body.in_the_box !== undefined ? JSON.stringify(safeJsonParse(body.in_the_box, [])) : JSON.stringify(cur.in_the_box || []);
+    const showWarranty = body.show_warranty_disclaimer !== undefined ? parseBool(body.show_warranty_disclaimer) : (cur.show_warranty_disclaimer !== false);
+    const tabVisibilityJson = body.tab_visibility !== undefined
+      ? JSON.stringify(safeJsonObject(body.tab_visibility, { features: true, specs: true, inTheBox: true, reviews: true }))
+      : JSON.stringify(cur.tab_visibility || { features: true, specs: true, inTheBox: true, reviews: true });
 
     const updatedRes = await client.query(
       `UPDATE products SET
@@ -251,8 +277,9 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
         price = $6, old_price = $7, rating = $8, is_sale = $9, stock_quantity = $10,
         sku = $11, video_url = $12, instagram_reel = $13, color = $14, material = $15,
         size = $16, vendor = $17, model_number = $18, feature = $19, features = $20,
-        bundles = $21, in_the_box = $22, specifications = $23, image = $24, updated_at = NOW()
-       WHERE id = $25 RETURNING *`,
+        tech_chips = $21, bundles = $22, in_the_box = $23, show_warranty_disclaimer = $24,
+        tab_visibility = $25, specifications = $26, image = $27, updated_at = NOW()
+       WHERE id = $28 RETURNING *`,
       [
         body.title !== undefined ? body.title : cur.title,
         body.weight !== undefined ? body.weight : cur.weight,
@@ -274,8 +301,11 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
         body.model_number !== undefined ? body.model_number : cur.model_number,
         body.feature !== undefined ? body.feature : cur.feature,
         featuresJson,
+        techChipsJson,
         bundlesJson,
         inTheBoxJson,
+        showWarranty,
+        tabVisibilityJson,
         body.specifications !== undefined ? body.specifications : cur.specifications,
         mainImage,
         cur.id,
