@@ -42,11 +42,18 @@ CREATE TABLE IF NOT EXISTS products (
   vendor VARCHAR(120) DEFAULT 'lbcmoto.com',
   model_number VARCHAR(120) DEFAULT '',
   feature TEXT DEFAULT '',
+  features JSONB DEFAULT '[]'::jsonb,
+  bundles JSONB DEFAULT '[]'::jsonb,
+  in_the_box JSONB DEFAULT '[]'::jsonb,
   specifications TEXT DEFAULT '',
   image TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS features JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS in_the_box JSONB DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS product_collections (
   product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,

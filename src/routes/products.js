@@ -94,6 +94,19 @@ router.get("/products/:slug", async (req, res) => {
   }
 });
 
+function safeJsonParse(val, fallback) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === "string" && val.trim()) {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
 // POST /api/products/
 router.post("/products", requireAdmin, upload.any(), async (req, res) => {
   const client = await pool.connect();
@@ -110,16 +123,20 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const mainFile = files.find((f) => f.fieldname === "image");
     const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image || "";
 
+    const featuresJson = JSON.stringify(safeJsonParse(body.features, []));
+    const bundlesJson = JSON.stringify(safeJsonParse(body.bundles, []));
+    const inTheBoxJson = JSON.stringify(safeJsonParse(body.in_the_box, []));
+
     const insertRes = await client.query(
       `INSERT INTO products
-       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, specifications, image)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, bundles, in_the_box, specifications, image)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
        RETURNING *`,
       [
         title,
         finalSlug,
         body.weight || "",
-        body.category || "Accessories",
+        body.category || "",
         body.description || "",
         body.long_description || "",
         Number(body.price) || 0,
@@ -136,6 +153,9 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
         body.vendor || "lbcmoto.com",
         body.model_number || "",
         body.feature || "",
+        featuresJson,
+        bundlesJson,
+        inTheBoxJson,
         body.specifications || "",
         mainImage,
       ]
@@ -221,14 +241,18 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
     const mainFile = files.find((f) => f.fieldname === "image");
     const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image !== undefined ? body.image : cur.image;
 
+    const featuresJson = body.features !== undefined ? JSON.stringify(safeJsonParse(body.features, [])) : JSON.stringify(cur.features || []);
+    const bundlesJson = body.bundles !== undefined ? JSON.stringify(safeJsonParse(body.bundles, [])) : JSON.stringify(cur.bundles || []);
+    const inTheBoxJson = body.in_the_box !== undefined ? JSON.stringify(safeJsonParse(body.in_the_box, [])) : JSON.stringify(cur.in_the_box || []);
+
     const updatedRes = await client.query(
       `UPDATE products SET
         title = $1, weight = $2, category = $3, description = $4, long_description = $5,
         price = $6, old_price = $7, rating = $8, is_sale = $9, stock_quantity = $10,
         sku = $11, video_url = $12, instagram_reel = $13, color = $14, material = $15,
-        size = $16, vendor = $17, model_number = $18, feature = $19, specifications = $20,
-        image = $21, updated_at = NOW()
-       WHERE id = $22 RETURNING *`,
+        size = $16, vendor = $17, model_number = $18, feature = $19, features = $20,
+        bundles = $21, in_the_box = $22, specifications = $23, image = $24, updated_at = NOW()
+       WHERE id = $25 RETURNING *`,
       [
         body.title !== undefined ? body.title : cur.title,
         body.weight !== undefined ? body.weight : cur.weight,
@@ -249,6 +273,9 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
         body.vendor !== undefined ? body.vendor : cur.vendor,
         body.model_number !== undefined ? body.model_number : cur.model_number,
         body.feature !== undefined ? body.feature : cur.feature,
+        featuresJson,
+        bundlesJson,
+        inTheBoxJson,
         body.specifications !== undefined ? body.specifications : cur.specifications,
         mainImage,
         cur.id,
