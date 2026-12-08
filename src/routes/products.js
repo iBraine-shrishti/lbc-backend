@@ -424,13 +424,31 @@ router.delete("/product-images/:id", requireAdmin, async (req, res) => {
   }
 });
 
-// GET /api/reviews/?product=...
+// GET /api/reviews/?product=...&include_all=true
 router.get("/reviews", async (req, res) => {
   try {
     const productId = req.query.product;
-    const result = productId
-      ? await pool.query("SELECT * FROM reviews WHERE product_id = $1 ORDER BY created_at DESC", [productId])
-      : await pool.query("SELECT * FROM reviews ORDER BY created_at DESC");
+    const includeAll = req.query.include_all === "true";
+    const conditions = [];
+    const params = [];
+
+    if (productId) {
+      params.push(productId);
+      conditions.push(`r.product_id = $${params.length}`);
+    }
+    if (!includeAll) {
+      conditions.push(`COALESCE(r.status, 'pending') = 'approved'`);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const result = await pool.query(
+      `SELECT r.*, p.title AS product_title, p.slug AS product_slug, p.image AS product_image
+       FROM reviews r
+       LEFT JOIN products p ON p.id = r.product_id
+       ${where}
+       ORDER BY r.created_at DESC`,
+      params
+    );
     res.json(result.rows);
   } catch (err) {
     console.error("Get reviews error:", err);
@@ -446,14 +464,46 @@ router.post("/reviews", async (req, res) => {
     if (!pid || !author) return res.status(400).json({ error: "Product and author are required" });
 
     const result = await pool.query(
-      `INSERT INTO reviews (product_id, author, bike, rating, title, comment)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [pid, author, bike, parseInt(rating, 10) || 5, title, comment]
+      `INSERT INTO reviews (product_id, author, bike, rating, title, comment, status)
+       VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING *`,
+      [pid, author, bike, Math.max(1, Math.min(5, parseInt(rating, 10) || 5)), title, comment]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error("Create review error:", err);
     res.status(500).json({ error: "Failed to create review" });
+  }
+});
+
+// PATCH /api/reviews/:id/
+router.patch("/reviews/:id", requireAdmin, async (req, res) => {
+  try {
+    const { status } = req.body || {};
+    if (!["pending", "approved", "rejected"].includes(status)) {
+      return res.status(400).json({ error: "Invalid status. Must be pending, approved, or rejected." });
+    }
+    const result = await pool.query(
+      "UPDATE reviews SET status = $1 WHERE id = $2 RETURNING *",
+      [status, req.params.id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: "Review not found" });
+
+    const prodId = result.rows[0].product_id;
+    const avgRes = await pool.query(
+      "SELECT COALESCE(ROUND(AVG(rating)::numeric, 1), 5) AS avg_rating FROM reviews WHERE product_id = $1 AND status = 'approved'",
+      [prodId]
+    );
+    const countRes = await pool.query(
+      "SELECT COUNT(*)::int AS cnt FROM reviews WHERE product_id = $1 AND status = 'approved'",
+      [prodId]
+    );
+    if (countRes.rows[0].cnt > 0) {
+      await pool.query("UPDATE products SET rating = $1 WHERE id = $2", [Number(avgRes.rows[0].avg_rating), prodId]);
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Update review status error:", err);
+    res.status(500).json({ error: "Failed to update review status" });
   }
 });
 

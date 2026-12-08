@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS reviews (
   rating INTEGER DEFAULT 5,
   title VARCHAR(255) DEFAULT '',
   comment TEXT DEFAULT '',
+  status VARCHAR(20) DEFAULT 'pending',
   verified BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
