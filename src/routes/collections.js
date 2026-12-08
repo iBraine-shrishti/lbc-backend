@@ -7,7 +7,30 @@ const router = express.Router();
 // GET /api/collections/
 router.get("/", async (_req, res) => {
   try {
-    const result = await pool.query("SELECT * FROM collections ORDER BY id ASC");
+    const result = await pool.query(`
+      SELECT
+        c.*,
+        COALESCE(agg.product_count, 0)::int AS product_count,
+        agg.first_product_image
+      FROM collections c
+      LEFT JOIN (
+        SELECT
+          col_id,
+          COUNT(DISTINCT pid)::int AS product_count,
+          MAX(NULLIF(pimg, '')) AS first_product_image
+        FROM (
+          SELECT pc.collection_id AS col_id, p.id AS pid, p.image AS pimg
+          FROM product_collections pc
+          JOIN products p ON p.id = pc.product_id
+          UNION
+          SELECT c2.id AS col_id, p2.id AS pid, p2.image AS pimg
+          FROM collections c2
+          JOIN products p2 ON LOWER(TRIM(p2.category)) = LOWER(TRIM(c2.title))
+        ) combined
+        GROUP BY col_id
+      ) agg ON agg.col_id = c.id
+      ORDER BY c.id ASC
+    `);
     res.json(result.rows);
   } catch (err) {
     console.error("Get collections error:", err);
@@ -21,7 +44,20 @@ router.get("/:id", async (req, res) => {
     const { id } = req.params;
     const result = await pool.query("SELECT * FROM collections WHERE id = $1 LIMIT 1", [id]);
     if (!result.rows[0]) return res.status(404).json({ error: "Collection not found" });
-    res.json(result.rows[0]);
+    const col = result.rows[0];
+    const prodsRes = await pool.query(
+      `SELECT DISTINCT p.*
+       FROM products p
+       LEFT JOIN product_collections pc ON pc.product_id = p.id
+       WHERE pc.collection_id = $1 OR LOWER(TRIM(p.category)) = LOWER(TRIM($2))
+       ORDER BY COALESCE(p.sort_order, 0) ASC, p.id DESC`,
+      [col.id, col.title]
+    );
+    res.json({
+      ...col,
+      product_count: prodsRes.rows.length,
+      products: prodsRes.rows,
+    });
   } catch (err) {
     console.error("Get collection error:", err);
     res.status(500).json({ error: "Failed to fetch collection" });
