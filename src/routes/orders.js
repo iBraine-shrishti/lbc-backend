@@ -124,8 +124,8 @@ router.post("/orders", async (req, res) => {
     const orderRes = await client.query(
       `INSERT INTO orders
        (order_number, customer_id, full_name, email, phone, address, city, state, pincode, country,
-        payment_method, is_paid, status, subtotal, discount_amount, coupon_code, shipping_fee, total_price, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+        payment_method, is_paid, status, subtotal, discount_amount, coupon_code, shipping_fee, total_price, razorpay_order_id, razorpay_payment_id, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
        RETURNING *`,
       [
         orderNumber,
@@ -146,12 +146,15 @@ router.post("/orders", async (req, res) => {
         b.coupon_code || "",
         shippingFee,
         totalPrice,
+        b.razorpay_order_id || "",
+        b.razorpay_payment_id || "",
         b.notes || "",
       ]
     );
 
     const order = orderRes.rows[0];
     for (const it of items) {
+      const qty = parseInt(it.quantity, 10) || 1;
       await client.query(
         `INSERT INTO order_items (order_id, product_id, title, image, price, quantity, color, size, material)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -161,12 +164,29 @@ router.post("/orders", async (req, res) => {
           it.title || "Item",
           it.image || "",
           Number(it.price || 0),
-          parseInt(it.quantity, 10) || 1,
+          qty,
           it.color || "",
           it.size || "",
           it.material || "",
         ]
       );
+
+      if (it.product_id) {
+        if (it.color) {
+          await client.query(
+            `UPDATE product_variants
+             SET stock_quantity = GREATEST(0, stock_quantity - $1)
+             WHERE product_id = $2 AND LOWER(color) = LOWER($3) AND stock_quantity IS NOT NULL`,
+            [qty, it.product_id, it.color]
+          );
+        }
+        await client.query(
+          `UPDATE products
+           SET stock_quantity = GREATEST(0, stock_quantity - $1)
+           WHERE id = $2 AND stock_quantity IS NOT NULL`,
+          [qty, it.product_id]
+        );
+      }
     }
 
     await client.query("COMMIT");
@@ -232,19 +252,48 @@ router.put("/orders/:id", requireAdmin, (req, res, next) => {
   router.handle(req, res, next);
 });
 
-// DELETE /api/orders/:id/ (soft delete)
+// DELETE /api/orders/:id/ (soft delete & restore tracked stock)
 router.delete("/orders/:id", requireAdmin, async (req, res) => {
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+    const existing = await client.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (!existing.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Order not found" });
+    }
+    const result = await client.query(
       `UPDATE orders SET is_deleted = TRUE, deleted_at = NOW(), deleted_by = 'LBC Admin', updated_at = NOW()
        WHERE id = $1 RETURNING *`,
       [req.params.id]
     );
-    if (!result.rows[0]) return res.status(404).json({ error: "Order not found" });
+    if (!existing.rows[0].is_deleted) {
+      const itemsRes = await client.query("SELECT product_id, quantity, color FROM order_items WHERE order_id = $1", [req.params.id]);
+      for (const it of itemsRes.rows) {
+        if (!it.product_id) continue;
+        const qty = parseInt(it.quantity, 10) || 1;
+        if (it.color) {
+          await client.query(
+            `UPDATE product_variants
+             SET stock_quantity = stock_quantity + $1
+             WHERE product_id = $2 AND LOWER(color) = LOWER($3) AND stock_quantity IS NOT NULL`,
+            [qty, it.product_id, it.color]
+          );
+        }
+        await client.query(
+          `UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2 AND stock_quantity IS NOT NULL`,
+          [qty, it.product_id]
+        );
+      }
+    }
+    await client.query("COMMIT");
     res.json(result.rows[0]);
   } catch (err) {
+    await client.query("ROLLBACK");
     console.error("Delete order error:", err);
     res.status(500).json({ error: "Failed to delete order" });
+  } finally {
+    client.release();
   }
 });
 

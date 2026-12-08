@@ -126,4 +126,155 @@ router.get("/dashboard-stats", requireAdmin, async (_req, res) => {
   }
 });
 
+// --- CUSTOMER AUTH & PROFILE ---
+const makeCustomerToken = (customerId, email) =>
+  `lbc_cust_${customerId}_${hashPassword(`${customerId}:${email}`).slice(0, 16)}`;
+
+const parseCustomerAuth = async (req) => {
+  const auth = req.headers.authorization || "";
+  const token = auth.replace(/^Token\s+/i, "").replace(/^Bearer\s+/i, "").trim();
+  const match = token.match(/^lbc_cust_(\d+)_([a-f0-9]+)$/);
+  if (!match) return null;
+  const id = parseInt(match[1], 10);
+  const res = await pool.query("SELECT * FROM customers WHERE id = $1 LIMIT 1", [id]);
+  const cust = res.rows[0];
+  if (!cust) return null;
+  const expected = hashPassword(`${cust.id}:${cust.email}`).slice(0, 16);
+  if (match[2] !== expected) return null;
+  return cust;
+};
+
+// POST /api/customer/register/
+router.post("/customer/register", async (req, res) => {
+  try {
+    const { first_name = "", last_name = "", email = "", phone = "", password = "" } = req.body || {};
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return res.status(400).json({ error: "Email and password are required" });
+    }
+    const existing = await pool.query("SELECT * FROM customers WHERE LOWER(email) = $1 LIMIT 1", [cleanEmail]);
+    let cust;
+    if (existing.rows[0]) {
+      if (existing.rows[0].password_hash) {
+        return res.status(400).json({ error: "An account with this email already exists. Please sign in." });
+      }
+      const updated = await pool.query(
+        `UPDATE customers
+         SET first_name = COALESCE(NULLIF($1, ''), first_name),
+             last_name = COALESCE(NULLIF($2, ''), last_name),
+             phone = COALESCE(NULLIF($3, ''), phone),
+             password_hash = $4,
+             updated_at = NOW()
+         WHERE id = $5 RETURNING id, first_name, last_name, email, phone, address, city, state, pincode, country, created_at`,
+        [first_name, last_name, phone, hashPassword(password), existing.rows[0].id]
+      );
+      cust = updated.rows[0];
+    } else {
+      const inserted = await pool.query(
+        `INSERT INTO customers (first_name, last_name, email, phone, password_hash)
+         VALUES ($1,$2,$3,$4,$5)
+         RETURNING id, first_name, last_name, email, phone, address, city, state, pincode, country, created_at`,
+        [first_name, last_name, cleanEmail, phone, hashPassword(password)]
+      );
+      cust = inserted.rows[0];
+    }
+    const token = makeCustomerToken(cust.id, cust.email);
+    res.status(201).json({ token, user: cust });
+  } catch (err) {
+    console.error("Customer register error:", err);
+    res.status(500).json({ error: "Registration failed" });
+  }
+});
+
+// POST /api/customer/login/
+router.post("/customer/login", async (req, res) => {
+  try {
+    const { email = "", password = "" } = req.body || {};
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return res.status(400).json({ error: "Email and password are required" });
+    }
+    const result = await pool.query("SELECT * FROM customers WHERE LOWER(email) = $1 LIMIT 1", [cleanEmail]);
+    const cust = result.rows[0];
+    if (!cust || !cust.password_hash || cust.password_hash !== hashPassword(password)) {
+      return res.status(401).json({ error: "Invalid email or password" });
+    }
+    const { password_hash: _ph, ...safeUser } = cust;
+    const token = makeCustomerToken(cust.id, cust.email);
+    res.json({ token, user: safeUser });
+  } catch (err) {
+    console.error("Customer login error:", err);
+    res.status(500).json({ error: "Login failed" });
+  }
+});
+
+// GET /api/customer/profile/
+router.get("/customer/profile", async (req, res) => {
+  try {
+    const cust = await parseCustomerAuth(req);
+    if (!cust) return res.status(401).json({ error: "Unauthorized" });
+    const { password_hash: _ph, ...safeUser } = cust;
+
+    const ordersRes = await pool.query(
+      `SELECT * FROM orders
+       WHERE is_deleted = FALSE AND (customer_id = $1 OR LOWER(email) = $2)
+       ORDER BY id DESC`,
+      [cust.id, cust.email.toLowerCase()]
+    );
+    const orders = ordersRes.rows;
+    let itemsByOrder = new Map();
+    if (orders.length > 0) {
+      const ids = orders.map((o) => o.id);
+      const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = ANY($1) ORDER BY id ASC", [ids]);
+      for (const it of itemsRes.rows) {
+        if (!itemsByOrder.has(it.order_id)) itemsByOrder.set(it.order_id, []);
+        itemsByOrder.get(it.order_id).push({ ...it, price: Number(it.price || 0) });
+      }
+    }
+    const hydratedOrders = orders.map((o) => ({
+      ...o,
+      total_price: Number(o.total_price || 0),
+      subtotal: Number(o.subtotal || 0),
+      discount_amount: Number(o.discount_amount || 0),
+      shipping_fee: Number(o.shipping_fee || 0),
+      items: itemsByOrder.get(o.id) || [],
+    }));
+    res.json({ user: safeUser, orders: hydratedOrders });
+  } catch (err) {
+    console.error("Customer profile error:", err);
+    res.status(500).json({ error: "Failed to load profile" });
+  }
+});
+
+// PATCH /api/customer/profile/
+router.patch("/customer/profile", async (req, res) => {
+  try {
+    const cust = await parseCustomerAuth(req);
+    if (!cust) return res.status(401).json({ error: "Unauthorized" });
+    const b = req.body || {};
+    const updated = await pool.query(
+      `UPDATE customers SET
+        first_name = $1, last_name = $2, phone = $3, address = $4,
+        city = $5, state = $6, pincode = $7, country = $8, updated_at = NOW()
+       WHERE id = $9
+       RETURNING id, first_name, last_name, email, phone, address, city, state, pincode, country, created_at`,
+      [
+        b.first_name !== undefined ? b.first_name : cust.first_name,
+        b.last_name !== undefined ? b.last_name : cust.last_name,
+        b.phone !== undefined ? b.phone : cust.phone,
+        b.address !== undefined ? b.address : cust.address,
+        b.city !== undefined ? b.city : cust.city,
+        b.state !== undefined ? b.state : cust.state,
+        b.pincode !== undefined ? b.pincode : cust.pincode,
+        b.country !== undefined ? b.country : cust.country,
+        cust.id,
+      ]
+    );
+    res.json({ user: updated.rows[0] });
+  } catch (err) {
+    console.error("Update customer profile error:", err);
+    res.status(500).json({ error: "Failed to update profile" });
+  }
+});
+
 export default router;

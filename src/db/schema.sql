@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS customers (
   pincode VARCHAR(30) DEFAULT '',
   country VARCHAR(100) DEFAULT 'India',
   notes TEXT DEFAULT '',
+  password_hash TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -142,6 +143,8 @@ CREATE TABLE IF NOT EXISTS orders (
   tracking_number VARCHAR(150) DEFAULT '',
   courier_name VARCHAR(120) DEFAULT '',
   tracking_url TEXT DEFAULT '',
+  razorpay_order_id VARCHAR(120) DEFAULT '',
+  razorpay_payment_id VARCHAR(120) DEFAULT '',
   notes TEXT DEFAULT '',
   is_deleted BOOLEAN DEFAULT FALSE,
   deleted_at TIMESTAMPTZ,
