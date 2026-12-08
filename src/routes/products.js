@@ -1,6 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
-import { parseBool, requireAdmin, slugify, upload } from "../utils/helpers.js";
+import { fileToMediaUrl, parseBool, requireAdmin, slugify, upload } from "../utils/helpers.js";
 
 const router = express.Router();
 
@@ -134,7 +134,7 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const finalSlug = slugCheck.rows.length > 0 ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
     const mainFile = files.find((f) => f.fieldname === "image");
-    const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image || "";
+    const mainImage = mainFile ? fileToMediaUrl(mainFile) : body.image || "";
 
     const featuresJson = JSON.stringify(safeJsonParse(body.features, []));
     const techChipsJson = JSON.stringify(safeJsonParse(body.tech_chips, []));
@@ -202,7 +202,7 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     for (let i = 0; i < galleryFiles.length; i++) {
       await client.query(
         "INSERT INTO product_images (product_id, image, sort_order) VALUES ($1, $2, $3)",
-        [product.id, `/uploads/${galleryFiles[i].filename}`, i]
+        [product.id, fileToMediaUrl(galleryFiles[i]), i]
       );
     }
 
@@ -212,7 +212,7 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
       for (let i = 0; i < variants.length; i++) {
         const v = variants[i];
         const vFile = files.find((f) => f.fieldname === `variant_image_${i}`);
-        const vImg = vFile ? `/uploads/${vFile.filename}` : v.image_url || v.image || null;
+        const vImg = vFile ? fileToMediaUrl(vFile) : v.image_url || v.image || null;
         await client.query(
           `INSERT INTO product_variants (product_id, color, color_code, price, stock_quantity, sku, image)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -260,7 +260,7 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
     const files = req.files || [];
 
     const mainFile = files.find((f) => f.fieldname === "image");
-    const mainImage = mainFile ? `/uploads/${mainFile.filename}` : body.image !== undefined ? body.image : cur.image;
+    const mainImage = mainFile ? fileToMediaUrl(mainFile) : body.image !== undefined ? body.image : cur.image;
 
     const featuresJson = body.features !== undefined ? JSON.stringify(safeJsonParse(body.features, [])) : JSON.stringify(cur.features || []);
     const techChipsJson = body.tech_chips !== undefined ? JSON.stringify(safeJsonParse(body.tech_chips, [])) : JSON.stringify(cur.tech_chips || []);
@@ -339,7 +339,7 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
     for (let i = 0; i < galleryFiles.length; i++) {
       await client.query(
         "INSERT INTO product_images (product_id, image, sort_order) VALUES ($1, $2, $3)",
-        [cur.id, `/uploads/${galleryFiles[i].filename}`, 100 + i]
+        [cur.id, fileToMediaUrl(galleryFiles[i]), 100 + i]
       );
     }
 
@@ -349,7 +349,7 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
       for (let i = 0; i < variants.length; i++) {
         const v = variants[i];
         const vFile = files.find((f) => f.fieldname === `variant_image_${i}`);
-        const vImg = vFile ? `/uploads/${vFile.filename}` : v.image_url || v.image || null;
+        const vImg = vFile ? fileToMediaUrl(vFile) : v.image_url || v.image || null;
         await client.query(
           `INSERT INTO product_variants (product_id, color, color_code, price, stock_quantity, sku, image)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,

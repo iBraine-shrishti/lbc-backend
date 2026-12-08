@@ -1,6 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
-import { requireAdmin, slugify, upload } from "../utils/helpers.js";
+import { fileToMediaUrl, requireAdmin, slugify, upload } from "../utils/helpers.js";
 
 const router = express.Router();
 
@@ -34,7 +34,7 @@ router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
     const { title, category = "Accessories", description = "" } = req.body || {};
     if (!title) return res.status(400).json({ error: "Title is required" });
     const slug = `${slugify(title)}-${Date.now().toString().slice(-4)}`;
-    const image = req.file ? `/uploads/${req.file.filename}` : req.body.image || "";
+    const image = req.file ? fileToMediaUrl(req.file) : req.body.image || "";
 
     const result = await pool.query(
       `INSERT INTO collections (title, slug, category, description, image)
@@ -59,7 +59,7 @@ router.patch("/:id", requireAdmin, upload.single("image"), async (req, res) => {
     const title = req.body.title !== undefined ? req.body.title : cur.title;
     const category = req.body.category !== undefined ? req.body.category : cur.category;
     const description = req.body.description !== undefined ? req.body.description : cur.description;
-    const image = req.file ? `/uploads/${req.file.filename}` : req.body.image !== undefined ? req.body.image : cur.image;
+    const image = req.file ? fileToMediaUrl(req.file) : req.body.image !== undefined ? req.body.image : cur.image;
 
     const result = await pool.query(
       `UPDATE collections

@@ -14,16 +14,21 @@ if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || ".png");
-    const unique = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
-    cb(null, unique);
-  },
+const storage = multer.memoryStorage();
+
+export const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-export const upload = multer({ storage });
+export function fileToMediaUrl(file) {
+  if (!file) return "";
+  if (file.buffer) {
+    const mime = file.mimetype || "image/png";
+    return `data:${mime};base64,${file.buffer.toString("base64")}`;
+  }
+  return file.filename ? `/uploads/${file.filename}` : "";
+}
 
 export function slugify(text = "") {
   return text

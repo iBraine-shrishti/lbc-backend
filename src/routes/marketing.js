@@ -1,6 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
-import { parseBool, requireAdmin, slugify, upload } from "../utils/helpers.js";
+import { fileToMediaUrl, parseBool, requireAdmin, slugify, upload } from "../utils/helpers.js";
 
 const router = express.Router();
 
@@ -251,7 +251,7 @@ router.post("/blog", requireAdmin, upload.single("image"), async (req, res) => {
   try {
     const b = req.body || {};
     const slug = `${slugify(b.title || "post")}-${Date.now().toString().slice(-4)}`;
-    const image = req.file ? `/uploads/${req.file.filename}` : b.image || "";
+    const image = req.file ? fileToMediaUrl(req.file) : b.image || "";
     const catId = b.category ? parseInt(b.category, 10) : null;
 
     const result = await pool.query(
@@ -273,7 +273,7 @@ router.patch("/blog/:id", requireAdmin, upload.single("image"), async (req, res)
     const cur = existing.rows[0];
     const b = req.body || {};
 
-    const image = req.file ? `/uploads/${req.file.filename}` : b.image !== undefined ? b.image : cur.image;
+    const image = req.file ? fileToMediaUrl(req.file) : b.image !== undefined ? b.image : cur.image;
     const catId = b.category !== undefined ? (b.category ? parseInt(b.category, 10) : null) : cur.category_id;
 
     const result = await pool.query(
