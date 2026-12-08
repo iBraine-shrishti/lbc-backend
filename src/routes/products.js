@@ -68,7 +68,7 @@ router.get("/products", async (req, res) => {
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    const result = await pool.query(`SELECT * FROM products ${where} ORDER BY id DESC`, params);
+    const result = await pool.query(`SELECT * FROM products ${where} ORDER BY COALESCE(sort_order, 0) ASC, id DESC`, params);
     const hydrated = await hydrateProducts(result.rows);
     res.json(hydrated);
   } catch (err) {
