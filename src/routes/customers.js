@@ -11,6 +11,8 @@ router.get("/", requireAdmin, async (req, res) => {
     const result = await pool.query(`
       SELECT
         c.*,
+        COALESCE(NULLIF(c.city, ''), MAX(o.city), '') AS city,
+        COALESCE(NULLIF(c.state, ''), MAX(o.state), '') AS state,
         COUNT(o.id) FILTER (WHERE o.is_deleted = FALSE)::int AS orders_count,
         COALESCE(SUM(o.total_price) FILTER (WHERE o.is_deleted = FALSE), 0)::numeric AS total_spent
       FROM customers c
