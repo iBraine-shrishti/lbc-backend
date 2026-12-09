@@ -250,14 +250,18 @@ router.get("/blog/:id", async (req, res) => {
 router.post("/blog", requireAdmin, upload.single("image"), async (req, res) => {
   try {
     const b = req.body || {};
-    const slug = `${slugify(b.title || "post")}-${Date.now().toString().slice(-4)}`;
+    const title = String(b.title || "").trim();
+    if (!title) {
+      return res.status(400).json({ error: "Blog title is required" });
+    }
+    const slug = `${slugify(title)}-${Date.now().toString().slice(-4)}`;
     const image = req.file ? fileToMediaUrl(req.file) : b.image || "";
     const catId = b.category ? parseInt(b.category, 10) : null;
 
     const result = await pool.query(
       `INSERT INTO blog_posts (title, slug, content, image, category_id, is_published)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [b.title || "Untitled", slug, b.content || "", image, catId, parseBool(b.is_published, true)]
+      [title, slug, b.content || "", image, catId, parseBool(b.is_published, true)]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {

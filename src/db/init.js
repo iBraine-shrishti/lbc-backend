@@ -32,7 +32,7 @@ export async function initDatabase() {
       slug: "top-selling-items",
       category: "LBC MOTO Navigation & Radar",
       description: JSON.stringify([
-        "garmin-zumo-xt2",
+        "carpuride-w702pro-bs",
         "bmw-bm6-dashcam-series",
         "bmw-s5-pro-display",
         "b3-elite-dashcam-radar"
@@ -172,7 +172,7 @@ export async function initDatabase() {
     await pool.query(
       `INSERT INTO faqs (question, answer, sort_order) VALUES
        ('Are LBC Moto navigation displays waterproof?', 'Yes, all our cockpit displays and dashcam units are IPX7/IP67 rated for heavy monsoon riding.', 1),
-       ('Do you provide warranty on Garmin & LBC Moto electronics?', 'Every unit includes an official 1-year warranty with pan-India support.', 2)`
+       ('Do you provide warranty on LBC Moto, Carpuride & Aoocci electronics?', 'Every unit includes an official 1-year warranty with pan-India support.', 2)`
     );
   }
 
