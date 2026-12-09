@@ -28,6 +28,50 @@ async function hydrateOrders(orderRows) {
   }));
 }
 
+// GET /api/orders/track?order_id=...&email=...
+router.get("/orders/track", async (req, res) => {
+  try {
+    const orderRef = String(req.query.order_id || "").trim().replace(/^#/, "");
+    const email = String(req.query.email || "").trim().toLowerCase();
+    if (!orderRef || !email) {
+      return res.status(400).json({ error: "Order ID and email are required" });
+    }
+    const result = await pool.query(
+      `SELECT * FROM orders
+       WHERE is_deleted = FALSE
+         AND LOWER(email) = $1
+         AND (id::text = $2 OR LOWER(order_number) = LOWER($2))
+       LIMIT 1`,
+      [email, orderRef]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: "No matching order found for this Order ID and email." });
+    }
+    const [hydrated] = await hydrateOrders(result.rows);
+    res.json({
+      id: hydrated.id,
+      order_number: hydrated.order_number,
+      status: hydrated.status,
+      is_paid: hydrated.is_paid,
+      payment_method: hydrated.payment_method,
+      tracking_number: hydrated.tracking_number,
+      courier_name: hydrated.courier_name,
+      tracking_url: hydrated.tracking_url,
+      city: hydrated.city,
+      state: hydrated.state,
+      total_price: hydrated.total_price,
+      refund_status: hydrated.refund_status,
+      refund_amount: hydrated.refund_amount,
+      created_at: hydrated.created_at,
+      updated_at: hydrated.updated_at,
+      items: hydrated.items,
+    });
+  } catch (err) {
+    console.error("Track order error:", err);
+    res.status(500).json({ error: "Failed to track order" });
+  }
+});
+
 // GET /api/orders/latest-alerts/
 router.get("/orders/latest-alerts", requireAdmin, async (_req, res) => {
   try {
