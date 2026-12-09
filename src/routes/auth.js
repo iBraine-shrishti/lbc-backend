@@ -11,7 +11,7 @@ router.post("/admin-login", async (req, res) => {
     const identifier = username.trim().toLowerCase();
 
     const result = await pool.query(
-      "SELECT id, email, username, password_hash, role FROM admin_users WHERE LOWER(email) = $1 OR LOWER(username) = $1 LIMIT 1",
+      "SELECT id, email, username, password_hash, role, permissions FROM admin_users WHERE LOWER(email) = $1 OR LOWER(username) = $1 LIMIT 1",
       [identifier]
     );
 
@@ -27,6 +27,7 @@ router.post("/admin-login", async (req, res) => {
           username: user.username,
           email: user.email,
           role: user.role,
+          permissions: Array.isArray(user.permissions) ? user.permissions : null,
         },
       });
     }
@@ -281,7 +282,7 @@ router.patch("/customer/profile", async (req, res) => {
 router.get("/admin-users", requireAdmin, async (_req, res) => {
   try {
     const result = await pool.query(
-      "SELECT id, username, email, role, created_at FROM admin_users ORDER BY id ASC"
+      "SELECT id, username, email, role, permissions, created_at FROM admin_users ORDER BY id ASC"
     );
     res.json(result.rows);
   } catch (err) {
@@ -292,15 +293,16 @@ router.get("/admin-users", requireAdmin, async (_req, res) => {
 
 router.post("/admin-users", requireAdmin, async (req, res) => {
   try {
-    const { username = "", email = "", password = "", role = "Manager" } = req.body || {};
+    const { username = "", email = "", password = "", role = "manager", permissions = null } = req.body || {};
     if (!username.trim() || !email.trim() || !password) {
       return res.status(400).json({ error: "Username, email, and password are required" });
     }
+    const permJson = Array.isArray(permissions) ? JSON.stringify(permissions) : null;
     const result = await pool.query(
-      `INSERT INTO admin_users (username, email, password_hash, role)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, username, email, role, created_at`,
-      [username.trim(), email.trim().toLowerCase(), hashPassword(password), role]
+      `INSERT INTO admin_users (username, email, password_hash, role, permissions)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       RETURNING id, username, email, role, permissions, created_at`,
+      [username.trim(), email.trim().toLowerCase(), hashPassword(password), role, permJson]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -311,14 +313,18 @@ router.post("/admin-users", requireAdmin, async (req, res) => {
 
 router.patch("/admin-users/:id", requireAdmin, async (req, res) => {
   try {
-    const { role, password } = req.body || {};
+    const { role, password, permissions } = req.body || {};
     if (password) {
       await pool.query("UPDATE admin_users SET password_hash = $1 WHERE id = $2", [hashPassword(password), req.params.id]);
     }
     if (role) {
       await pool.query("UPDATE admin_users SET role = $1 WHERE id = $2", [role, req.params.id]);
     }
-    const updated = await pool.query("SELECT id, username, email, role, created_at FROM admin_users WHERE id = $1", [req.params.id]);
+    if (permissions !== undefined) {
+      const permJson = Array.isArray(permissions) ? JSON.stringify(permissions) : null;
+      await pool.query("UPDATE admin_users SET permissions = $1::jsonb WHERE id = $2", [permJson, req.params.id]);
+    }
+    const updated = await pool.query("SELECT id, username, email, role, permissions, created_at FROM admin_users WHERE id = $1", [req.params.id]);
     res.json(updated.rows[0]);
   } catch (err) {
     console.error("Update admin user error:", err);

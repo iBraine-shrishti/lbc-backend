@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   username VARCHAR(120) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   role VARCHAR(50) DEFAULT 'Super Admin',
+  permissions JSONB DEFAULT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
