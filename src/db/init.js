@@ -147,12 +147,14 @@ export async function initDatabase() {
   ];
 
   for (const c of seedCollections) {
-    await pool.query(
-      `INSERT INTO collections (title, slug, category, description, image)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (slug) DO NOTHING`,
-      [c.title, c.slug, c.category, c.description, c.image]
-    );
+    const exists = await pool.query("SELECT id FROM collections WHERE slug = $1 LIMIT 1", [c.slug]);
+    if (exists.rows.length === 0) {
+      await pool.query(
+        `INSERT INTO collections (title, slug, category, description, image)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [c.title, c.slug, c.category, c.description, c.image]
+      );
+    }
   }
 
   // 3. Seed Blog Categories & Sample FAQ if empty
