@@ -557,23 +557,49 @@ router.get("/reviews", async (req, res) => {
 });
 
 // POST /api/reviews/
-router.post("/reviews", async (req, res) => {
-  try {
-    const { product, product_id, author, bike = "", rating = 5, title = "", comment = "" } = req.body || {};
-    const pid = product_id || product;
-    if (!pid || !author) return res.status(400).json({ error: "Product and author are required" });
+router.post(
+  "/reviews",
+  upload.fields([
+    { name: "images", maxCount: 5 },
+    { name: "video", maxCount: 1 },
+  ]),
+  async (req, res) => {
+    try {
+      const b = req.body || {};
+      const pid = b.product_id || b.product;
+      const author = (b.author || "").trim();
+      if (!pid || !author) {
+        return res.status(400).json({ error: "Product and author are required" });
+      }
 
-    const result = await pool.query(
-      `INSERT INTO reviews (product_id, author, bike, rating, title, comment, status)
-       VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING *`,
-      [pid, author, bike, Math.max(1, Math.min(5, parseInt(rating, 10) || 5)), title, comment]
-    );
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    console.error("Create review error:", err);
-    res.status(500).json({ error: "Failed to create review" });
+      const uploadedImgs = (req.files?.images || []).slice(0, 5).map(fileToMediaUrl);
+      const jsonImgs = safeJsonParse(b.images, []);
+      const finalImages = (uploadedImgs.length > 0 ? uploadedImgs : Array.isArray(jsonImgs) ? jsonImgs : []).slice(0, 5);
+
+      const uploadedVid = req.files?.video?.[0] ? fileToMediaUrl(req.files.video[0]) : "";
+      const finalVideo = uploadedVid || (b.video || "").trim();
+
+      const result = await pool.query(
+        `INSERT INTO reviews (product_id, author, bike, rating, title, comment, images, video, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'pending') RETURNING *`,
+        [
+          pid,
+          author,
+          b.bike || "",
+          Math.max(1, Math.min(5, parseInt(b.rating, 10) || 5)),
+          b.title || "",
+          b.comment || "",
+          JSON.stringify(finalImages),
+          finalVideo,
+        ]
+      );
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      console.error("Create review error:", err);
+      res.status(500).json({ error: "Failed to create review" });
+    }
   }
-});
+);
 
 // PATCH /api/reviews/:id/
 router.patch("/reviews/:id", requireAdmin, async (req, res) => {
