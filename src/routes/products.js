@@ -131,10 +131,20 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const title = (body.title || "").trim();
     const numPrice = Number(body.price);
     const category = (body.category || "").trim();
+    const description = (body.description || "").trim();
+    const longDescriptionText = String(body.long_description || "").replace(/<[^>]+>/g, "").trim();
+    const modelNumber = (body.model_number || "").trim();
+    const mainFile = files.find((f) => f.fieldname === "image");
+    const mainImage = mainFile ? fileToMediaUrl(mainFile) : (body.image || "").trim();
+
     const errors = {};
     if (!title) errors.title = "Product title is required";
     if (!Number.isFinite(numPrice) || numPrice <= 0) errors.price = "Valid price greater than 0 is required";
     if (!category) errors.category = "Category is required";
+    if (!description) errors.description = "Short Summary is required";
+    if (!longDescriptionText) errors.long_description = "Big Description is required";
+    if (!mainImage) errors.image = "Main Image is required";
+    if (!modelNumber) errors.model_number = "SKU / Model Number is required";
     if (Object.keys(errors).length > 0) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: Object.values(errors).join(". "), errors });
@@ -143,9 +153,6 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const baseSlug = body.slug ? slugify(body.slug) : slugify(title);
     const slugCheck = await client.query("SELECT id FROM products WHERE slug = $1", [baseSlug]);
     const finalSlug = slugCheck.rows.length > 0 ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
-
-    const mainFile = files.find((f) => f.fieldname === "image");
-    const mainImage = mainFile ? fileToMediaUrl(mainFile) : body.image || "";
 
     const featuresJson = JSON.stringify(safeJsonParse(body.features, []));
     const techChipsJson = JSON.stringify(safeJsonParse(body.tech_chips, []));
@@ -172,7 +179,9 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
         body.old_price ? Number(body.old_price) : null,
         Number(body.rating) || 0,
         parseBool(body.is_sale, false),
-        parseInt(body.stock_quantity, 10) || 25,
+        body.stock_quantity !== undefined && body.stock_quantity !== "" && Number.isFinite(Number(body.stock_quantity))
+          ? parseInt(body.stock_quantity, 10)
+          : 0,
         body.sku || "",
         body.video_url || "",
         body.instagram_reel || "",
