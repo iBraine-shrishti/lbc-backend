@@ -277,4 +277,63 @@ router.patch("/customer/profile", async (req, res) => {
   }
 });
 
+// --- ADMIN USERS & ROLES ---
+router.get("/admin-users", requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT id, username, email, role, created_at FROM admin_users ORDER BY id ASC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Get admin users error:", err);
+    res.status(500).json({ error: "Failed to fetch admin users" });
+  }
+});
+
+router.post("/admin-users", requireAdmin, async (req, res) => {
+  try {
+    const { username = "", email = "", password = "", role = "Manager" } = req.body || {};
+    if (!username.trim() || !email.trim() || !password) {
+      return res.status(400).json({ error: "Username, email, and password are required" });
+    }
+    const result = await pool.query(
+      `INSERT INTO admin_users (username, email, password_hash, role)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, username, email, role, created_at`,
+      [username.trim(), email.trim().toLowerCase(), hashPassword(password), role]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error("Create admin user error:", err);
+    res.status(500).json({ error: err.code === "23505" ? "Email or username already exists" : "Failed to create admin user" });
+  }
+});
+
+router.patch("/admin-users/:id", requireAdmin, async (req, res) => {
+  try {
+    const { role, password } = req.body || {};
+    if (password) {
+      await pool.query("UPDATE admin_users SET password_hash = $1 WHERE id = $2", [hashPassword(password), req.params.id]);
+    }
+    if (role) {
+      await pool.query("UPDATE admin_users SET role = $1 WHERE id = $2", [role, req.params.id]);
+    }
+    const updated = await pool.query("SELECT id, username, email, role, created_at FROM admin_users WHERE id = $1", [req.params.id]);
+    res.json(updated.rows[0]);
+  } catch (err) {
+    console.error("Update admin user error:", err);
+    res.status(500).json({ error: "Failed to update admin user" });
+  }
+});
+
+router.delete("/admin-users/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM admin_users WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete admin user error:", err);
+    res.status(500).json({ error: "Failed to delete admin user" });
+  }
+});
+
 export default router;

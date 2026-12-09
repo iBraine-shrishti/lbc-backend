@@ -252,6 +252,63 @@ router.put("/orders/:id", requireAdmin, (req, res, next) => {
   router.handle(req, res, next);
 });
 
+// POST /api/orders/:id/refund/
+router.post("/orders/:id/refund", requireAdmin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (!existing.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Order not found" });
+    }
+    const ord = existing.rows[0];
+    const b = req.body || {};
+    const refundAmount = b.refund_amount !== undefined ? Number(b.refund_amount) : Number(ord.total_price || 0);
+    const restock = b.restock !== false;
+
+    const updated = await client.query(
+      `UPDATE orders SET
+        status = 'Refunded',
+        refund_status = 'Processed',
+        refund_amount = $1,
+        refunded_at = NOW(),
+        notes = CASE WHEN $2 <> '' THEN TRIM(BOTH ' | ' FROM COALESCE(notes, '') || ' | Refund: ' || $2) ELSE notes END,
+        updated_at = NOW()
+       WHERE id = $3 RETURNING *`,
+      [refundAmount, b.reason || "", req.params.id]
+    );
+
+    if (restock && ord.status !== "Refunded") {
+      const itemsRes = await client.query("SELECT product_id, quantity, color FROM order_items WHERE order_id = $1", [req.params.id]);
+      for (const it of itemsRes.rows) {
+        if (!it.product_id) continue;
+        const qty = parseInt(it.quantity, 10) || 1;
+        if (it.color) {
+          await client.query(
+            `UPDATE product_variants SET stock_quantity = stock_quantity + $1 WHERE product_id = $2 AND LOWER(color) = LOWER($3) AND stock_quantity IS NOT NULL`,
+            [qty, it.product_id, it.color]
+          );
+        }
+        await client.query(
+          `UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2 AND stock_quantity IS NOT NULL`,
+          [qty, it.product_id]
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+    const [hydrated] = await hydrateOrders(updated.rows);
+    res.json(hydrated);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Refund order error:", err);
+    res.status(500).json({ error: "Failed to process refund" });
+  } finally {
+    client.release();
+  }
+});
+
 // DELETE /api/orders/:id/ (soft delete & restore tracked stock)
 router.delete("/orders/:id", requireAdmin, async (req, res) => {
   const client = await pool.connect();

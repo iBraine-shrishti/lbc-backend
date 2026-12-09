@@ -14,6 +14,7 @@ import ordersRoutes from "./routes/orders.js";
 import customersRoutes from "./routes/customers.js";
 import marketingRoutes from "./routes/marketing.js";
 import paymentsRoutes from "./routes/payments.js";
+import settingsRoutes from "./routes/settings.js";
 
 dotenv.config();
 
@@ -70,6 +71,7 @@ app.use("/api", ordersRoutes);
 app.use("/api/customers", customersRoutes);
 app.use("/api", marketingRoutes);
 app.use("/api", paymentsRoutes);
+app.use("/api", settingsRoutes);
 
 if (process.env.VERCEL !== "1") {
   initDatabase()

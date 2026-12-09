@@ -29,6 +29,7 @@ router.get("/", async (_req, res) => {
         ) combined
         GROUP BY col_id
       ) agg ON agg.col_id = c.id
+      WHERE c.slug != 'top-selling-items'
       ORDER BY c.id ASC
     `);
     res.json(result.rows);
@@ -68,7 +69,9 @@ router.get("/:id", async (req, res) => {
 router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
   try {
     const { title, category = "Accessories", description = "" } = req.body || {};
-    if (!title) return res.status(400).json({ error: "Title is required" });
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: "Title is required", errors: { title: "Category title is required" } });
+    }
     const slug = `${slugify(title)}-${Date.now().toString().slice(-4)}`;
     const image = req.file ? fileToMediaUrl(req.file) : req.body.image || "";
 

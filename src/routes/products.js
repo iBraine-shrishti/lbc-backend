@@ -128,7 +128,18 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const body = req.body || {};
     const files = req.files || [];
 
-    const title = body.title || "Untitled Product";
+    const title = (body.title || "").trim();
+    const numPrice = Number(body.price);
+    const category = (body.category || "").trim();
+    const errors = {};
+    if (!title) errors.title = "Product title is required";
+    if (!Number.isFinite(numPrice) || numPrice <= 0) errors.price = "Valid price greater than 0 is required";
+    if (!category) errors.category = "Category is required";
+    if (Object.keys(errors).length > 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: Object.values(errors).join(". "), errors });
+    }
+
     const baseSlug = body.slug ? slugify(body.slug) : slugify(title);
     const slugCheck = await client.query("SELECT id FROM products WHERE slug = $1", [baseSlug]);
     const finalSlug = slugCheck.rows.length > 0 ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
@@ -381,6 +392,86 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
 router.put("/products/:slug", requireAdmin, upload.any(), (req, res, next) => {
   req.method = "PATCH";
   router.handle(req, res, next);
+});
+
+// POST /api/products/:slug/duplicate
+router.post("/products/:slug/duplicate", requireAdmin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const srcRes = await client.query("SELECT * FROM products WHERE slug = $1 OR id::text = $1 LIMIT 1", [req.params.slug]);
+    if (!srcRes.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Product not found" });
+    }
+    const src = srcRes.rows[0];
+    const newTitle = `${src.title} (Copy)`;
+    const newSlug = `${src.slug}-copy-${Date.now().toString().slice(-4)}`;
+    const ins = await client.query(
+      `INSERT INTO products
+       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, tech_chips, bundles, in_the_box, show_warranty_disclaimer, tab_visibility, specifications, image, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,0)
+       RETURNING *`,
+      [
+        newTitle, newSlug, src.weight, src.category, src.description, src.long_description,
+        src.price, src.old_price, src.rating, src.is_sale, src.stock_quantity,
+        src.sku ? `${src.sku}-COPY` : "", src.video_url, src.instagram_reel, src.color,
+        src.material, src.size, src.vendor, src.model_number, src.feature,
+        JSON.stringify(src.features || []), JSON.stringify(src.tech_chips || []),
+        JSON.stringify(src.bundles || []), JSON.stringify(src.in_the_box || []),
+        src.show_warranty_disclaimer, JSON.stringify(src.tab_visibility || {}),
+        src.specifications, src.image,
+      ]
+    );
+    const created = ins.rows[0];
+    const cols = await client.query("SELECT collection_id FROM product_collections WHERE product_id = $1", [src.id]);
+    for (const c of cols.rows) {
+      await client.query("INSERT INTO product_collections (product_id, collection_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [created.id, c.collection_id]);
+    }
+    const imgs = await client.query("SELECT image, sort_order FROM product_images WHERE product_id = $1 ORDER BY sort_order ASC", [src.id]);
+    for (const im of imgs.rows) {
+      await client.query("INSERT INTO product_images (product_id, image, sort_order) VALUES ($1,$2,$3)", [created.id, im.image, im.sort_order]);
+    }
+    const vars = await client.query("SELECT color, color_code, price, stock_quantity, sku, image FROM product_variants WHERE product_id = $1", [src.id]);
+    for (const v of vars.rows) {
+      await client.query(
+        "INSERT INTO product_variants (product_id, color, color_code, price, stock_quantity, sku, image) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        [created.id, v.color, v.color_code, v.price, v.stock_quantity, v.sku, v.image]
+      );
+    }
+    await client.query("COMMIT");
+    const [hydrated] = await hydrateProducts([created]);
+    res.status(201).json(hydrated);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Duplicate product error:", err);
+    res.status(500).json({ error: "Failed to duplicate product" });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/products/bulk
+router.post("/products/bulk", requireAdmin, async (req, res) => {
+  try {
+    const { action, ids } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: "No products selected" });
+    }
+    const numIds = ids.map((x) => parseInt(x, 10)).filter(Boolean);
+    if (action === "delete") {
+      await pool.query("DELETE FROM products WHERE id = ANY($1)", [numIds]);
+      return res.json({ success: true, affected: numIds.length });
+    }
+    if (action === "out_of_stock") {
+      await pool.query("UPDATE products SET stock_quantity = 0, updated_at = NOW() WHERE id = ANY($1)", [numIds]);
+      return res.json({ success: true, affected: numIds.length });
+    }
+    return res.status(400).json({ error: "Invalid bulk action" });
+  } catch (err) {
+    console.error("Bulk product action error:", err);
+    res.status(500).json({ error: "Bulk action failed" });
+  }
 });
 
 // DELETE /api/products/:slug/

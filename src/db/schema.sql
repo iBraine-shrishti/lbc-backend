@@ -145,6 +145,9 @@ CREATE TABLE IF NOT EXISTS orders (
   tracking_url TEXT DEFAULT '',
   razorpay_order_id VARCHAR(120) DEFAULT '',
   razorpay_payment_id VARCHAR(120) DEFAULT '',
+  refund_status VARCHAR(40) DEFAULT '',
+  refund_amount NUMERIC(12, 2) DEFAULT 0,
+  refunded_at TIMESTAMPTZ,
   notes TEXT DEFAULT '',
   is_deleted BOOLEAN DEFAULT FALSE,
   deleted_at TIMESTAMPTZ,
@@ -224,5 +227,31 @@ CREATE TABLE IF NOT EXISTS contact_inquiries (
   bike_model VARCHAR(150) DEFAULT '',
   subject VARCHAR(255) DEFAULT '',
   message TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS store_settings (
+  id SERIAL PRIMARY KEY,
+  store_name VARCHAR(150) DEFAULT 'LBC MOTO',
+  support_email VARCHAR(255) DEFAULT 'support@lbcmoto.com',
+  support_phone VARCHAR(50) DEFAULT '+91-9113267548',
+  currency_symbol VARCHAR(10) DEFAULT '₹',
+  shipping_fee NUMERIC(10, 2) DEFAULT 0,
+  free_shipping_threshold NUMERIC(10, 2) DEFAULT 0,
+  tax_rate NUMERIC(5, 2) DEFAULT 18,
+  razorpay_mode VARCHAR(20) DEFAULT 'test',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS homepage_banners (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  subtitle TEXT DEFAULT '',
+  badge VARCHAR(100) DEFAULT '',
+  image TEXT DEFAULT '',
+  cta_text VARCHAR(80) DEFAULT 'SHOP NOW',
+  cta_link VARCHAR(255) DEFAULT '#products',
+  sort_order INTEGER DEFAULT 0,
+  is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

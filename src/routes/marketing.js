@@ -312,6 +312,16 @@ router.delete("/blog/:id", requireAdmin, async (req, res) => {
 });
 
 // --- NEWSLETTER ---
+router.get("/newsletter", requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query("SELECT * FROM newsletter_subscribers ORDER BY id DESC");
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Get newsletter error:", err);
+    res.status(500).json({ error: "Failed to fetch subscribers" });
+  }
+});
+
 router.post("/newsletter", async (req, res) => {
   try {
     const email = (req.body?.email || "").trim().toLowerCase();
