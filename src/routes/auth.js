@@ -67,7 +67,7 @@ router.get("/dashboard-stats", requireAdmin, async (_req, res) => {
       pool.query("SELECT COUNT(*)::int AS cnt, COALESCE(SUM(total_price), 0)::numeric AS total FROM orders WHERE is_deleted = FALSE"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM orders WHERE is_deleted = FALSE AND LOWER(status) = 'delivered'"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM products"),
-      pool.query("SELECT COUNT(*)::int AS cnt FROM collections"),
+      pool.query("SELECT COUNT(*)::int AS cnt FROM collections WHERE slug != 'top-selling-items'"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM customers"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM coupons"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM blog_posts"),
