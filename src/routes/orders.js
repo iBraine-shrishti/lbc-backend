@@ -542,7 +542,8 @@ function buildLbcInvoiceHtml(order, settings = {}) {
   <meta charset="utf-8" />
   <title>Invoice #${order.order_number || order.id} — ${storeName}</title>
   <style>
-    @media print { .no-print { display: none !important; } body { margin: 0; padding: 20px; } }
+    @page { size: A4; margin: 0; }
+    @media print { .no-print { display: none !important; } body { margin: 0; padding: 14mm 16mm; } }
   </style>
 </head>
 <body style="font-family:Arial,'Helvetica Neue',sans-serif;max-width:780px;margin:24px auto;padding:28px;color:#111827;background:#fff">
