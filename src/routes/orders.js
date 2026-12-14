@@ -662,17 +662,24 @@ router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => 
     }
 
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      const port = Number(String(process.env.SMTP_PORT || 587).trim());
+      const smtpUser = String(process.env.SMTP_USER).trim();
+      const smtpPass = String(process.env.SMTP_PASS).trim();
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
-        secure: Number(process.env.SMTP_PORT) === 465,
+        host: String(process.env.SMTP_HOST).trim(),
+        port,
+        secure: port === 465,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
+        tls: { rejectUnauthorized: false },
         auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
+          user: smtpUser,
+          pass: smtpPass,
         },
       });
       await transporter.sendMail({
-        from: process.env.EMAIL_FROM || `LBC MOTO <${process.env.SMTP_USER}>`,
+        from: (process.env.EMAIL_FROM || `LBC MOTO <${smtpUser}>`).trim(),
         to: order.email,
         subject: `LBC MOTO Tax Invoice — Order #${order.order_number || order.id}`,
         html: invoiceHtml,
@@ -706,7 +713,8 @@ router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => 
     });
   } catch (err) {
     console.error("Send invoice email error:", err);
-    res.status(500).json({ error: "Failed to send invoice email" });
+    const msg = err && err.message ? err.message : "Failed to send invoice email";
+    res.status(500).json({ error: msg, message: msg });
   }
 });
 
