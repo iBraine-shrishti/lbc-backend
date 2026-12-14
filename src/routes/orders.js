@@ -507,28 +507,24 @@ function buildLbcInvoiceHtml(order, settings = {}) {
   const storeName = settings.store_name || "LBC MOTO";
   const supportEmail = settings.support_email || "support@lbcmoto.com";
   const supportPhone = settings.support_phone || "+91-9113267548";
-  const gstin = settings.gstin || "";
-  const storeAddress =
-    settings.address ||
-    "Venkataswamy Reddy Building, 94/14, Annasandrapalya Main Rd, Annasandrapalya Extension, Vinayaka Nagar, HAL, Bengaluru, Karnataka 560017, India";
+  const taxRate = Number(settings.tax_rate ?? 18);
   const logoUrl = "https://lbcmoto.vercel.app/images/lbcmoto-logo.png";
 
   const itemsHtml = (order.items || [])
-    .map((it, idx) => {
+    .map((it) => {
       const variants = [it.color, it.size, it.material].filter(Boolean).join(" / ");
       const qty = Number(it.quantity || 1);
       const unitPrice = Number(it.price || 0);
       const lineTotal = unitPrice * qty;
       return `<tr>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#64748b">${idx + 1}</td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0">
-          <div style="font-weight:700;color:#0f172a">${it.title || it.product_title || "Product"}</div>
-          ${it.sku ? `<div style="font-size:11px;color:#64748b">SKU: ${it.sku}</div>` : ""}
-          ${variants ? `<div style="font-size:11px;color:#b45309;font-weight:600">${variants}</div>` : ""}
+        <td style="padding:14px 12px;border:1px solid #e2e8f0;vertical-align:top">
+          <div style="font-weight:700;color:#111827;font-size:13px;line-height:1.4">${it.title || it.product_title || "Product"}</div>
+          ${it.sku ? `<div style="font-size:11px;color:#6b7280;margin-top:4px">SKU: ${it.sku}</div>` : ""}
+          ${variants ? `<div style="font-size:11px;color:#6b7280;margin-top:2px">${variants}</div>` : ""}
         </td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:center">${qty}</td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right">₹${unitPrice.toLocaleString("en-IN")}</td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700">₹${lineTotal.toLocaleString("en-IN")}</td>
+        <td style="padding:14px 12px;border:1px solid #e2e8f0;text-align:center;vertical-align:top;font-size:13px">${qty}</td>
+        <td style="padding:14px 12px;border:1px solid #e2e8f0;text-align:right;vertical-align:top;font-size:13px">₹${unitPrice.toFixed(2)}</td>
+        <td style="padding:14px 12px;border:1px solid #e2e8f0;text-align:right;vertical-align:top;font-size:13px">₹${lineTotal.toLocaleString("en-IN")}</td>
       </tr>`;
     })
     .join("");
@@ -538,78 +534,103 @@ function buildLbcInvoiceHtml(order, settings = {}) {
   const shipping = Number(order.shipping_fee || 0);
   const total = Number(order.total_price || 0);
   const txnRef = order.transaction_id || order.razorpay_payment_id || order.razorpay_order_id || "";
-  const customNote = order.custom_note || order.notes || "";
+  const formattedDate = new Date(order.created_at).toLocaleDateString("en-GB");
 
   return `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Tax Invoice #${order.order_number || order.id} — ${storeName}</title>
+  <title>Invoice #${order.order_number || order.id} — ${storeName}</title>
   <style>
-    @media print { .no-print { display: none !important; } body { margin: 0; } }
+    @media print { .no-print { display: none !important; } body { margin: 0; padding: 20px; } }
   </style>
 </head>
-<body style="font-family:'Segoe UI',Arial,sans-serif;max-width:800px;margin:28px auto;padding:24px;color:#0f172a;background:#fff">
+<body style="font-family:Arial,'Helvetica Neue',sans-serif;max-width:780px;margin:24px auto;padding:28px;color:#111827;background:#fff">
   <div class="no-print" style="display:flex;justify-content:flex-end;margin-bottom:16px">
-    <button onclick="window.print()" style="background:#FECD08;color:#212121;border:none;padding:10px 18px;border-radius:8px;font-weight:800;cursor:pointer;text-transform:uppercase;font-size:12px;letter-spacing:0.06em">
+    <button onclick="window.print()" style="background:#FECD08;color:#212121;border:none;padding:9px 18px;border-radius:8px;font-weight:800;cursor:pointer;text-transform:uppercase;font-size:12px">
       Print / Save PDF
     </button>
   </div>
 
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #FECD08;padding-bottom:18px;margin-bottom:20px">
-    <div>
-      <img src="${logoUrl}" alt="${storeName}" style="height:44px;object-fit:contain;margin-bottom:8px" onerror="this.style.display='none'" />
-      <h1 style="margin:0;font-size:20px;letter-spacing:0.04em;text-transform:uppercase">${storeName}</h1>
-      <p style="margin:4px 0 0;font-size:12px;color:#475569;max-width:360px;line-height:1.45">${storeAddress}</p>
-      <p style="margin:4px 0 0;font-size:12px;color:#475569">${supportEmail} &bull; ${supportPhone}</p>
-      ${gstin ? `<p style="margin:4px 0 0;font-size:12px;font-weight:700;color:#0f172a">GSTIN: ${gstin}</p>` : ""}
+  <!-- Header -->
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:44px">
+    <div style="padding-top:18px">
+      <img src="${logoUrl}" alt="${storeName}" style="height:48px;object-fit:contain" onerror="this.style.display='none'" />
     </div>
     <div style="text-align:right">
-      <div style="font-size:22px;font-weight:900;letter-spacing:0.06em;text-transform:uppercase;color:#0f172a">TAX INVOICE</div>
-      <div style="margin-top:6px;font-size:13px;font-weight:700">Invoice #${order.order_number || order.id}</div>
-      <div style="font-size:12px;color:#64748b">Date: ${new Date(order.created_at).toLocaleDateString("en-IN")}</div>
-      <div style="margin-top:6px;display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;background:${order.is_paid ? "#dcfce7" : "#fef3c7"};color:${order.is_paid ? "#166534" : "#92400e"}">
-        ${order.is_paid ? "PAID" : "UNPAID"} &bull; ${order.payment_method || "ONLINE"}
+      <div style="font-size:24px;font-weight:900;letter-spacing:0.03em;margin-bottom:18px">INVOICE</div>
+      <div style="font-size:12px;color:#4b5563;line-height:1.7">
+        <div>Invoice #: #${order.order_number || order.id}</div>
+        <div>Date: ${formattedDate}</div>
+        <div>Status: <span style="font-weight:700;color:${order.is_paid ? "#16a34a" : "#d97706"}">${order.is_paid ? "PAID" : "UNPAID"}</span></div>
       </div>
-      ${txnRef ? `<div style="margin-top:4px;font-size:11px;color:#64748b;font-family:monospace">Txn: ${txnRef}</div>` : ""}
     </div>
   </div>
 
-  <div style="margin-bottom:20px;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
-    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;margin-bottom:4px">Billed &amp; Shipped To</div>
-    <div style="font-weight:800;font-size:14px">${order.full_name || "Customer"}</div>
-    <div style="font-size:12px;color:#334155;margin-top:2px">${order.email || ""}${order.phone ? ` &bull; ${order.phone}` : ""}</div>
-    <div style="font-size:12px;color:#334155;margin-top:4px">${[order.address, order.city, order.state, order.pincode, order.country].filter(Boolean).join(", ")}</div>
+  <!-- Bill To / Ship To -->
+  <div style="display:flex;justify-content:space-between;gap:24px;margin-bottom:28px">
+    <div style="flex:1">
+      <div style="font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:8px">BILL TO:</div>
+      <div style="font-size:12px;line-height:1.65;color:#374151">
+        <div style="font-weight:700;color:#111827">${order.full_name || "Customer"}</div>
+        ${order.email ? `<div>${order.email}</div>` : ""}
+        ${order.phone ? `<div>${order.phone}</div>` : ""}
+        ${order.address ? `<div>${order.address}</div>` : ""}
+        <div>${[order.city, order.state].filter(Boolean).join(", ")}${order.pincode ? ` - ${order.pincode}` : ""}</div>
+      </div>
+    </div>
+    <div style="flex:1;text-align:right">
+      <div style="font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:8px">SHIP TO:</div>
+      <div style="font-size:12px;line-height:1.65;color:#374151">
+        <div style="font-weight:700;color:#111827">${order.full_name || "Customer"}</div>
+        ${order.address ? `<div>${order.address}</div>` : ""}
+        <div>${[order.city, order.pincode].filter(Boolean).join(", ")}</div>
+        <div>${order.country || "India"}</div>
+      </div>
+    </div>
   </div>
 
-  <table style="width:100%;border-collapse:collapse;font-size:13px">
+  <!-- Items Table -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
     <thead>
-      <tr style="background:#0f172a;color:#fff;text-align:left">
-        <th style="padding:10px 8px;width:36px">#</th>
-        <th style="padding:10px 8px">Item Description</th>
-        <th style="padding:10px 8px;text-align:center;width:60px">Qty</th>
-        <th style="padding:10px 8px;text-align:right;width:110px">Unit Price</th>
-        <th style="padding:10px 8px;text-align:right;width:120px">Amount</th>
+      <tr style="background:#f8fafc">
+        <th style="padding:12px;border:1px solid #e2e8f0;text-align:left;font-size:12px;font-weight:700;color:#374151">Item Description</th>
+        <th style="padding:12px;border:1px solid #e2e8f0;text-align:center;font-size:12px;font-weight:700;color:#374151;width:64px">Qty</th>
+        <th style="padding:12px;border:1px solid #e2e8f0;text-align:right;font-size:12px;font-weight:700;color:#374151;width:120px">Price</th>
+        <th style="padding:12px;border:1px solid #e2e8f0;text-align:right;font-size:12px;font-weight:700;color:#374151;width:120px">Amount</th>
       </tr>
     </thead>
     <tbody>${itemsHtml}</tbody>
   </table>
 
-  <div style="margin-top:20px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap">
-    <div style="flex:1;min-width:220px">
-      ${customNote ? `<div style="padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:12px"><strong>Order Note:</strong><br/>${customNote}</div>` : ""}
-    </div>
-    <div style="min-width:240px;font-size:13px">
-      <div style="display:flex;justify-content:space-between;padding:5px 0;color:#475569"><span>Subtotal</span><span>₹${subtotal.toLocaleString("en-IN")}</span></div>
-      ${discount > 0 ? `<div style="display:flex;justify-content:space-between;padding:5px 0;color:#15803d"><span>Discount</span><span>-₹${discount.toLocaleString("en-IN")}</span></div>` : ""}
-      <div style="display:flex;justify-content:space-between;padding:5px 0;color:#475569"><span>Shipping</span><span>${shipping > 0 ? `₹${shipping.toLocaleString("en-IN")}` : "FREE"}</span></div>
-      <div style="display:flex;justify-content:space-between;padding:10px 0 0;margin-top:6px;border-top:2px solid #0f172a;font-size:16px;font-weight:900"><span>Grand Total</span><span>₹${total.toLocaleString("en-IN")}</span></div>
+  <!-- Totals -->
+  <div style="display:flex;justify-content:flex-end;margin-bottom:28px">
+    <div style="width:320px;font-size:12px;color:#374151">
+      <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Subtotal:</span><span>₹${subtotal.toFixed(2)}</span></div>
+      ${discount > 0 ? `<div style="display:flex;justify-content:space-between;padding:6px 0;color:#16a34a"><span>Discount:</span><span>-₹${discount.toFixed(2)}</span></div>` : ""}
+      <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Shipping:</span><span>${shipping > 0 ? `₹${shipping.toFixed(2)}` : "Free"}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0"><span>Tax (${taxRate}% GST):</span><span>Included</span></div>
+      <div style="display:flex;justify-content:space-between;padding:10px 0 0;margin-top:8px;border-top:2px solid #111827;font-size:15px;font-weight:800;color:#111827">
+        <span>Grand Total:</span><span>₹${total.toFixed(2)}</span>
+      </div>
     </div>
   </div>
 
-  <p style="margin-top:32px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;text-align:center">
-    Thank you for riding with ${storeName}. This is a computer-generated invoice.
-  </p>
+  <!-- Payment Information -->
+  <div style="font-size:12px;color:#374151;line-height:1.7;margin-bottom:32px">
+    <div style="font-weight:700;color:#111827">Payment Information:</div>
+    <div>Method: ${order.payment_method || "Razorpay"}</div>
+    ${txnRef ? `<div>Transaction ID: ${txnRef}</div>` : ""}
+    <div>Transaction Date: ${formattedDate}</div>
+  </div>
+
+  <!-- Footer -->
+  <div style="text-align:center;font-size:11px;color:#6b7280">
+    <div style="border-top:1px solid #e5e7eb;padding:10px 0">Thank you for shopping with ${storeName}!</div>
+    <div style="border-top:1px solid #e5e7eb;padding:10px 0">Support: ${supportEmail} | ${supportPhone}</div>
+    <div style="border-top:1px solid #e5e7eb;padding:10px 0">Bengaluru, Karnataka, India</div>
+  </div>
+
   <script>window.print()</script>
 </body>
 </html>`;
