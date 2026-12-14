@@ -29,6 +29,12 @@ async function hydrateOrders(orderRows) {
       product_image: resolvedImage,
       sku: it.sku || it.prod_sku || "",
       price: Number(it.price || 0),
+      product: {
+        id: it.product_id,
+        title: resolvedTitle,
+        image: resolvedImage,
+        sku: it.sku || it.prod_sku || "",
+      },
     });
   }
 
