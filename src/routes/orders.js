@@ -1,4 +1,5 @@
 import express from "express";
+import nodemailer from "nodemailer";
 import pool from "../db/pool.js";
 import { requireAdmin } from "../utils/helpers.js";
 
@@ -656,7 +657,30 @@ router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => 
     const settings = settingsRes.rows[0] || {};
 
     const invoiceHtml = buildLbcInvoiceHtml(order, settings);
-    if (process.env.RESEND_API_KEY && order.email) {
+    if (!order.email) {
+      return res.status(400).json({ error: "Customer email is missing on this order." });
+    }
+
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: Number(process.env.SMTP_PORT) === 465,
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+        },
+      });
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM || `LBC MOTO <${process.env.SMTP_USER}>`,
+        to: order.email,
+        subject: `LBC MOTO Tax Invoice — Order #${order.order_number || order.id}`,
+        html: invoiceHtml,
+      });
+      return res.json({ success: true, message: `Invoice email sent successfully to ${order.email}!`, order_id: req.params.id });
+    }
+
+    if (process.env.RESEND_API_KEY) {
       const emailRes = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -675,9 +699,9 @@ router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => 
       }
     }
 
-    return res.json({
-      success: true,
-      message: `Invoice prepared for ${order.email || "customer"} (configure RESEND_API_KEY on Render for live email delivery).`,
+    return res.status(500).json({
+      success: false,
+      message: "Email service not configured (missing SMTP_HOST / SMTP_USER / SMTP_PASS).",
       order_id: req.params.id,
     });
   } catch (err) {
