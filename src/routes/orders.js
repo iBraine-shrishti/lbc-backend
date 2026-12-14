@@ -7,19 +7,34 @@ const router = express.Router();
 async function hydrateOrders(orderRows) {
   if (!orderRows.length) return [];
   const ids = orderRows.map((o) => o.id);
-  const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = ANY($1) ORDER BY id ASC", [ids]);
+  const itemsRes = await pool.query(
+    `SELECT oi.*, p.title AS prod_title, p.image AS prod_image, p.sku AS prod_sku
+     FROM order_items oi
+     LEFT JOIN products p ON p.id = oi.product_id
+     WHERE oi.order_id = ANY($1)
+     ORDER BY oi.id ASC`,
+    [ids]
+  );
 
   const itemMap = new Map();
   for (const it of itemsRes.rows) {
     if (!itemMap.has(it.order_id)) itemMap.set(it.order_id, []);
+    const resolvedTitle = it.title || it.prod_title || "Item";
+    const resolvedImage = it.image || it.prod_image || "";
     itemMap.get(it.order_id).push({
       ...it,
+      title: resolvedTitle,
+      product_title: resolvedTitle,
+      image: resolvedImage,
+      product_image: resolvedImage,
+      sku: it.sku || it.prod_sku || "",
       price: Number(it.price || 0),
     });
   }
 
   return orderRows.map((o) => ({
     ...o,
+    transaction_id: o.razorpay_payment_id || o.razorpay_order_id || "",
     subtotal: Number(o.subtotal || 0),
     discount_amount: Number(o.discount_amount || 0),
     shipping_fee: Number(o.shipping_fee || 0),
