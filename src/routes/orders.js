@@ -503,9 +503,156 @@ router.post("/orders/:id/push-to-shipway", requireAdmin, async (req, res) => {
   res.json({ success: true, message: "Order queued for shipment dispatch", order_id: req.params.id });
 });
 
+function buildLbcInvoiceHtml(order, settings = {}) {
+  const storeName = settings.store_name || "LBC MOTO";
+  const supportEmail = settings.support_email || "support@lbcmoto.com";
+  const supportPhone = settings.support_phone || "+91-9113267548";
+  const gstin = settings.gstin || "";
+  const storeAddress =
+    settings.address ||
+    "Venkataswamy Reddy Building, 94/14, Annasandrapalya Main Rd, Annasandrapalya Extension, Vinayaka Nagar, HAL, Bengaluru, Karnataka 560017, India";
+  const logoUrl = "https://lbcmoto.vercel.app/images/lbcmoto-logo.png";
+
+  const itemsHtml = (order.items || [])
+    .map((it, idx) => {
+      const variants = [it.color, it.size, it.material].filter(Boolean).join(" / ");
+      const qty = Number(it.quantity || 1);
+      const unitPrice = Number(it.price || 0);
+      const lineTotal = unitPrice * qty;
+      return `<tr>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#64748b">${idx + 1}</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0">
+          <div style="font-weight:700;color:#0f172a">${it.title || it.product_title || "Product"}</div>
+          ${it.sku ? `<div style="font-size:11px;color:#64748b">SKU: ${it.sku}</div>` : ""}
+          ${variants ? `<div style="font-size:11px;color:#b45309;font-weight:600">${variants}</div>` : ""}
+        </td>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:center">${qty}</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right">₹${unitPrice.toLocaleString("en-IN")}</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700">₹${lineTotal.toLocaleString("en-IN")}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const subtotal = Number(order.subtotal || order.total_price || 0);
+  const discount = Number(order.discount_amount || 0);
+  const shipping = Number(order.shipping_fee || 0);
+  const total = Number(order.total_price || 0);
+  const txnRef = order.transaction_id || order.razorpay_payment_id || order.razorpay_order_id || "";
+  const customNote = order.custom_note || order.notes || "";
+
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Tax Invoice #${order.order_number || order.id} — ${storeName}</title>
+  <style>
+    @media print { .no-print { display: none !important; } body { margin: 0; } }
+  </style>
+</head>
+<body style="font-family:'Segoe UI',Arial,sans-serif;max-width:800px;margin:28px auto;padding:24px;color:#0f172a;background:#fff">
+  <div class="no-print" style="display:flex;justify-content:flex-end;margin-bottom:16px">
+    <button onclick="window.print()" style="background:#FECD08;color:#212121;border:none;padding:10px 18px;border-radius:8px;font-weight:800;cursor:pointer;text-transform:uppercase;font-size:12px;letter-spacing:0.06em">
+      Print / Save PDF
+    </button>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #FECD08;padding-bottom:18px;margin-bottom:20px">
+    <div>
+      <img src="${logoUrl}" alt="${storeName}" style="height:44px;object-fit:contain;margin-bottom:8px" onerror="this.style.display='none'" />
+      <h1 style="margin:0;font-size:20px;letter-spacing:0.04em;text-transform:uppercase">${storeName}</h1>
+      <p style="margin:4px 0 0;font-size:12px;color:#475569;max-width:360px;line-height:1.45">${storeAddress}</p>
+      <p style="margin:4px 0 0;font-size:12px;color:#475569">${supportEmail} &bull; ${supportPhone}</p>
+      ${gstin ? `<p style="margin:4px 0 0;font-size:12px;font-weight:700;color:#0f172a">GSTIN: ${gstin}</p>` : ""}
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:22px;font-weight:900;letter-spacing:0.06em;text-transform:uppercase;color:#0f172a">TAX INVOICE</div>
+      <div style="margin-top:6px;font-size:13px;font-weight:700">Invoice #${order.order_number || order.id}</div>
+      <div style="font-size:12px;color:#64748b">Date: ${new Date(order.created_at).toLocaleDateString("en-IN")}</div>
+      <div style="margin-top:6px;display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;background:${order.is_paid ? "#dcfce7" : "#fef3c7"};color:${order.is_paid ? "#166534" : "#92400e"}">
+        ${order.is_paid ? "PAID" : "UNPAID"} &bull; ${order.payment_method || "ONLINE"}
+      </div>
+      ${txnRef ? `<div style="margin-top:4px;font-size:11px;color:#64748b;font-family:monospace">Txn: ${txnRef}</div>` : ""}
+    </div>
+  </div>
+
+  <div style="margin-bottom:20px;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;margin-bottom:4px">Billed &amp; Shipped To</div>
+    <div style="font-weight:800;font-size:14px">${order.full_name || "Customer"}</div>
+    <div style="font-size:12px;color:#334155;margin-top:2px">${order.email || ""}${order.phone ? ` &bull; ${order.phone}` : ""}</div>
+    <div style="font-size:12px;color:#334155;margin-top:4px">${[order.address, order.city, order.state, order.pincode, order.country].filter(Boolean).join(", ")}</div>
+  </div>
+
+  <table style="width:100%;border-collapse:collapse;font-size:13px">
+    <thead>
+      <tr style="background:#0f172a;color:#fff;text-align:left">
+        <th style="padding:10px 8px;width:36px">#</th>
+        <th style="padding:10px 8px">Item Description</th>
+        <th style="padding:10px 8px;text-align:center;width:60px">Qty</th>
+        <th style="padding:10px 8px;text-align:right;width:110px">Unit Price</th>
+        <th style="padding:10px 8px;text-align:right;width:120px">Amount</th>
+      </tr>
+    </thead>
+    <tbody>${itemsHtml}</tbody>
+  </table>
+
+  <div style="margin-top:20px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap">
+    <div style="flex:1;min-width:220px">
+      ${customNote ? `<div style="padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:12px"><strong>Order Note:</strong><br/>${customNote}</div>` : ""}
+    </div>
+    <div style="min-width:240px;font-size:13px">
+      <div style="display:flex;justify-content:space-between;padding:5px 0;color:#475569"><span>Subtotal</span><span>₹${subtotal.toLocaleString("en-IN")}</span></div>
+      ${discount > 0 ? `<div style="display:flex;justify-content:space-between;padding:5px 0;color:#15803d"><span>Discount</span><span>-₹${discount.toLocaleString("en-IN")}</span></div>` : ""}
+      <div style="display:flex;justify-content:space-between;padding:5px 0;color:#475569"><span>Shipping</span><span>${shipping > 0 ? `₹${shipping.toLocaleString("en-IN")}` : "FREE"}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:10px 0 0;margin-top:6px;border-top:2px solid #0f172a;font-size:16px;font-weight:900"><span>Grand Total</span><span>₹${total.toLocaleString("en-IN")}</span></div>
+    </div>
+  </div>
+
+  <p style="margin-top:32px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;text-align:center">
+    Thank you for riding with ${storeName}. This is a computer-generated invoice.
+  </p>
+  <script>window.print()</script>
+</body>
+</html>`;
+}
+
 // POST /api/orders/:id/send-invoice-email/
 router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => {
-  res.json({ success: true, message: "Invoice email queued", order_id: req.params.id });
+  try {
+    const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (!orderRes.rows[0]) return res.status(404).json({ error: "Order not found" });
+    const [order] = await hydrateOrders(orderRes.rows);
+    const settingsRes = await pool.query("SELECT * FROM store_settings ORDER BY id ASC LIMIT 1").catch(() => ({ rows: [] }));
+    const settings = settingsRes.rows[0] || {};
+
+    const invoiceHtml = buildLbcInvoiceHtml(order, settings);
+    if (process.env.RESEND_API_KEY && order.email) {
+      const emailRes = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        },
+        body: JSON.stringify({
+          from: process.env.EMAIL_FROM || "LBC MOTO <support@lbcmoto.com>",
+          to: [order.email],
+          subject: `LBC MOTO Tax Invoice — Order #${order.order_number || order.id}`,
+          html: invoiceHtml,
+        }),
+      });
+      if (emailRes.ok) {
+        return res.json({ success: true, message: `Invoice email sent to ${order.email}!`, order_id: req.params.id });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: `Invoice prepared for ${order.email || "customer"} (configure RESEND_API_KEY on Render for live email delivery).`,
+      order_id: req.params.id,
+    });
+  } catch (err) {
+    console.error("Send invoice email error:", err);
+    res.status(500).json({ error: "Failed to send invoice email" });
+  }
 });
 
 // GET /api/invoice/:id/
@@ -514,27 +661,11 @@ router.get("/invoice/:id", requireAdmin, async (req, res) => {
     const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
     if (!orderRes.rows[0]) return res.status(404).send("Order not found");
     const [order] = await hydrateOrders(orderRes.rows);
-
-    const itemsHtml = order.items
-      .map(
-        (it) =>
-          `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0">${it.title}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0">${it.quantity}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0">₹${it.price}</td></tr>`
-      )
-      .join("");
+    const settingsRes = await pool.query("SELECT * FROM store_settings ORDER BY id ASC LIMIT 1").catch(() => ({ rows: [] }));
+    const settings = settingsRes.rows[0] || {};
 
     res.setHeader("Content-Type", "text/html");
-    res.send(`<!doctype html><html><head><title>Invoice #${order.order_number || order.id}</title></head><body style="font-family:sans-serif;max-width:720px;margin:40px auto;color:#0f172a">
-      <h1 style="margin-bottom:4px">LBC MOTO — Tax Invoice</h1>
-      <p style="color:#64748b">Order #${order.order_number || order.id} &bull; ${new Date(order.created_at).toLocaleDateString()}</p>
-      <hr/>
-      <p><strong>Billed To:</strong> ${order.full_name} (${order.email})<br/>${order.address}, ${order.city}, ${order.state} ${order.pincode}</p>
-      <table style="width:100%;border-collapse:collapse;margin-top:20px">
-        <thead><tr style="background:#f8fafc;text-align:left"><th style="padding:8px">Item</th><th style="padding:8px">Qty</th><th style="padding:8px">Price</th></tr></thead>
-        <tbody>${itemsHtml}</tbody>
-      </table>
-      <h2 style="text-align:right;margin-top:24px">Total: ₹${order.total_price}</h2>
-      <script>window.print()</script>
-    </body></html>`);
+    res.send(buildLbcInvoiceHtml(order, settings));
   } catch (err) {
     console.error("Invoice error:", err);
     res.status(500).send("Error generating invoice");
