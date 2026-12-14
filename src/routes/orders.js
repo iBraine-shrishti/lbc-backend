@@ -631,8 +631,6 @@ function buildLbcInvoiceHtml(order, settings = {}) {
     <div style="border-top:1px solid #e5e7eb;padding:10px 0">Support: ${supportEmail} | ${supportPhone}</div>
     <div style="border-top:1px solid #e5e7eb;padding:10px 0">Bengaluru, Karnataka, India</div>
   </div>
-
-  <script>window.print()</script>
 </body>
 </html>`;
 }
