@@ -221,12 +221,21 @@ router.post("/orders", async (req, res) => {
     const order = orderRes.rows[0];
     for (const it of items) {
       const qty = parseInt(it.quantity, 10) || 1;
+      let resolvedProductId = it.product_id && !Number.isNaN(Number(it.product_id)) ? Number(it.product_id) : null;
+      if (!resolvedProductId && it.title) {
+        const prodLookup = await client.query(
+          `SELECT id FROM products WHERE LOWER(title) = LOWER($1) LIMIT 1`,
+          [String(it.title).trim()]
+        );
+        resolvedProductId = prodLookup.rows[0]?.id || null;
+      }
+
       await client.query(
         `INSERT INTO order_items (order_id, product_id, title, image, price, quantity, color, size, material)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [
           order.id,
-          it.product_id || null,
+          resolvedProductId,
           it.title || "Item",
           it.image || "",
           Number(it.price || 0),
@@ -237,20 +246,23 @@ router.post("/orders", async (req, res) => {
         ]
       );
 
-      if (it.product_id) {
-        if (it.color) {
+      if (resolvedProductId) {
+        const variantVal = (it.color || it.size || it.material || "").trim();
+        if (variantVal) {
           await client.query(
             `UPDATE product_variants
              SET stock_quantity = GREATEST(0, stock_quantity - $1)
-             WHERE product_id = $2 AND LOWER(color) = LOWER($3) AND stock_quantity IS NOT NULL`,
-            [qty, it.product_id, it.color]
+             WHERE product_id = $2
+               AND (LOWER(color) = LOWER($3) OR LOWER(size) = LOWER($3) OR LOWER(material) = LOWER($3))
+               AND stock_quantity IS NOT NULL`,
+            [qty, resolvedProductId, variantVal]
           );
         }
         await client.query(
           `UPDATE products
            SET stock_quantity = GREATEST(0, stock_quantity - $1)
            WHERE id = $2 AND stock_quantity IS NOT NULL`,
-          [qty, it.product_id]
+          [qty, resolvedProductId]
         );
       }
     }
