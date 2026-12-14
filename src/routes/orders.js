@@ -661,6 +661,36 @@ router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => 
       return res.status(400).json({ error: "Customer email is missing on this order." });
     }
 
+    if (process.env.BREVO_API_KEY) {
+      const rawFrom = (process.env.EMAIL_FROM || process.env.SMTP_USER || "support@lbcmoto.com").trim();
+      const emailMatch = rawFrom.match(/<([^>]+)>/);
+      const senderEmail = emailMatch ? emailMatch[1].trim() : rawFrom;
+      const senderName = emailMatch ? rawFrom.replace(/<[^>]+>/, "").trim() || "LBC MOTO" : "LBC MOTO";
+
+      const brevoRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": String(process.env.BREVO_API_KEY).trim(),
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: order.email, name: order.customer_name || order.email }],
+          subject: `LBC MOTO Tax Invoice — Order #${order.order_number || order.id}`,
+          htmlContent: invoiceHtml,
+        }),
+      });
+      const brevoData = await brevoRes.json().catch(() => ({}));
+      if (!brevoRes.ok) {
+        return res.status(500).json({
+          error: brevoData.message || `Brevo API error (${brevoRes.status})`,
+          message: brevoData.message || `Brevo API error (${brevoRes.status})`,
+        });
+      }
+      return res.json({ success: true, message: `Invoice email sent successfully to ${order.email}!`, order_id: req.params.id });
+    }
+
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
       const port = Number(String(process.env.SMTP_PORT || 587).trim());
       const smtpUser = String(process.env.SMTP_USER).trim();
