@@ -534,6 +534,7 @@ function buildLbcInvoiceHtml(order, settings = {}) {
   const shipping = Number(order.shipping_fee || 0);
   const total = Number(order.total_price || 0);
   const txnRef = order.transaction_id || order.razorpay_payment_id || order.razorpay_order_id || "";
+  const customNote = order.custom_note || order.notes || "";
   const formattedDate = new Date(order.created_at).toLocaleDateString("en-GB");
 
   return `<!doctype html>
@@ -616,6 +617,16 @@ function buildLbcInvoiceHtml(order, settings = {}) {
       </div>
     </div>
   </div>
+
+  <!-- Order Note / Special Instructions -->
+  ${
+    customNote
+      ? `<div style="margin-top:20px;margin-bottom:20px;padding:12px 14px;background-color:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #FECD08;border-radius:4px">
+           <div style="font-size:11px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Order Note / Special Instructions:</div>
+           <div style="font-size:11px;color:#334155;line-height:1.5;white-space:pre-wrap">${customNote}</div>
+         </div>`
+      : ""
+  }
 
   <!-- Payment Information -->
   <div style="font-size:12px;color:#374151;line-height:1.7;margin-bottom:32px">
