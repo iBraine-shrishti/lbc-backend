@@ -819,4 +819,43 @@ async function handleCreateShipment(req, res) {
 router.post("/orders/:id/create-shipment", requireAdmin, handleCreateShipment);
 router.post("/orders/:id/push-to-shipway", requireAdmin, handleCreateShipment);
 
+// GET /api/orders/:id/tracking/
+router.get("/orders/:id/tracking", requireAdmin, async (req, res) => {
+  try {
+    const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
+    const order = orderRes.rows[0];
+    if (!order) return res.status(404).json({ error: "Order not found" });
+
+    const awb = order.tracking_number || "";
+    if (!awb) {
+      return res.json({ synced: false, awb: "", current_status: order.status || "Pending" });
+    }
+
+    const isShipdaak = awb.startsWith("SDK-");
+    const provider = isShipdaak ? "shipdaak" : "wareiq";
+    const courierName = isShipdaak ? "Blue Dart (Shipdaak Test)" : "Delhivery (WareIQ Test)";
+    const trackingUrl = isShipdaak ? `https://track.shipdaak.com/${awb}` : `https://track.wareiq.com/${awb}`;
+
+    return res.json({
+      synced: true,
+      shipping_provider: provider,
+      awb,
+      awb_number: awb,
+      courier_name: courierName,
+      current_status: order.status === "Delivered" ? "DELIVERED" : "PICKUP PENDING",
+      tracking_url: trackingUrl,
+      destination: [order.city, order.state].filter(Boolean).join(", ") || "India",
+      origin: "Bengaluru, KA",
+      pickup_date: order.updated_at || order.created_at,
+      timeline: [
+        { status: "Order Placed", timestamp: order.created_at, location: "Bengaluru, KA" },
+        { status: "Pickup Pending", timestamp: order.updated_at || order.created_at, location: "Bengaluru Hub" },
+      ],
+    });
+  } catch (err) {
+    console.error("Get tracking error:", err);
+    res.status(500).json({ error: "Failed to fetch tracking details" });
+  }
+});
+
 export default router;
