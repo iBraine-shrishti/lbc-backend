@@ -521,7 +521,7 @@ function buildLbcInvoiceHtml(order, settings = {}) {
   const supportEmail = settings.support_email || "support@lbcmoto.com";
   const supportPhone = settings.support_phone || "+91-9113267548";
   const taxRate = Number(settings.tax_rate ?? 18);
-  const logoUrl = "https://lbcmoto.vercel.app/images/lbcmoto-logo.png";
+  const logoUrl = "https://lbc-admin-sepia.vercel.app/images/lbc-moto-dark.png";
 
   const itemsHtml = (order.items || [])
     .map((it) => {
