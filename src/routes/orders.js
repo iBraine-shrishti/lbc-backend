@@ -792,13 +792,15 @@ async function handleCreateShipment(req, res) {
       ? `https://track.wareiq.com/${awb}`
       : `https://track.shipdaak.com/${awb}`;
 
+    await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number TEXT DEFAULT ''`).catch(() => {});
     await pool.query(
       `UPDATE orders
-       SET tracking_number = COALESCE(NULLIF(tracking_number, ''), $1),
-           status = CASE WHEN status = 'Pending' THEN 'Processing' ELSE status END
+       SET tracking_number = $1,
+           status = CASE WHEN status = 'Pending' THEN 'Processing' ELSE status END,
+           updated_at = NOW()
        WHERE id = $2`,
       [awb, order.id]
-    ).catch(() => {});
+    );
 
     return res.json({
       success: true,
