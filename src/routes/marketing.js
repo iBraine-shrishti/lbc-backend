@@ -344,6 +344,16 @@ router.post("/newsletter", async (req, res) => {
 });
 
 // --- CONTACT INQUIRIES ---
+router.get("/contact", requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query("SELECT * FROM contact_inquiries ORDER BY id DESC");
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Get contact inquiries error:", err);
+    res.status(500).json({ error: "Failed to fetch contact inquiries" });
+  }
+});
+
 router.post("/contact", async (req, res) => {
   try {
     const { name = "", email = "", phone = "", bikeModel = "", subject = "", message = "" } = req.body || {};
