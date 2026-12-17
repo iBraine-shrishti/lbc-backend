@@ -5,6 +5,59 @@ import { fileToMediaUrl, parseBool, requireAdmin, slugify, upload } from "../uti
 const router = express.Router();
 
 // --- COUPONS ---
+router.post("/coupons/validate", async (req, res) => {
+  try {
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const result = await pool.query("SELECT * FROM coupons WHERE UPPER(code) = $1 LIMIT 1", [code]);
+    const coupon = result.rows[0];
+    if (!coupon || coupon.is_active === false) return res.status(400).json({ error: "Invalid or inactive coupon." });
+
+    const now = Date.now();
+    if (coupon.valid_from && now < new Date(coupon.valid_from).getTime()) return res.status(400).json({ error: "Coupon is not active yet." });
+    if (coupon.valid_to && now > new Date(coupon.valid_to).getTime()) return res.status(400).json({ error: "Coupon has expired." });
+
+    const subtotal = items.reduce((sum, item) => sum + Math.max(0, Number(item.unit_price) || 0) * Math.max(0, Number(item.quantity) || 0), 0);
+    if (subtotal < Number(coupon.minimum_purchase_amount || 0)) return res.status(400).json({ error: `Minimum purchase is ₹${Number(coupon.minimum_purchase_amount || 0)}.` });
+    const ids = (value) => Array.isArray(value) ? value.map(String) : [];
+    const products = ids(coupon.products);
+    const categories = ids(coupon.categories).map((value) => value.toLowerCase());
+    const collections = ids(coupon.collections);
+    const variants = ids(coupon.variants);
+    const eligible = items.filter((item) => {
+      if (coupon.applies_to === "products") return products.includes(String(item.product_id)) || products.includes(String(item.slug));
+      if (coupon.applies_to === "categories") return categories.includes(String(item.category || "").toLowerCase());
+      if (coupon.applies_to === "collections") return collections.some((id) => ids(item.collection_ids).includes(id));
+      if (coupon.applies_to === "variants") return variants.includes(String(item.variant_id));
+      return true;
+    });
+    if (!eligible.length) return res.status(400).json({ error: "Coupon does not apply to items in this cart." });
+
+    const eligibleSubtotal = eligible.reduce((sum, item) => sum + Math.max(0, Number(item.unit_price) || 0) * Math.max(0, Number(item.quantity) || 0), 0);
+    let discountAmount = 0;
+    const type = coupon.discount_type || "percentage";
+    if (type === "percentage") discountAmount = eligibleSubtotal * Number(coupon.discount_percentage || 0) / 100;
+    else if (type === "fixed" || type === "min_spend") discountAmount = Math.min(eligibleSubtotal, Number(coupon.discount_amount || 0));
+    else if (type === "tiered") {
+      const tiers = Array.isArray(coupon.tiers_json) ? coupon.tiers_json : [];
+      const tier = tiers.filter((entry) => eligibleSubtotal >= Number(entry.minimum || 0)).sort((a, b) => Number(b.minimum) - Number(a.minimum))[0];
+      if (tier) discountAmount = eligibleSubtotal * Number(tier.percent || 0) / 100;
+    } else if (type === "bogo" || type === "buy_x_get_y") {
+      const buyQty = type === "bogo" ? 1 : Math.max(1, Number(coupon.buy_qty || 1));
+      const getQty = type === "bogo" ? 1 : Math.max(1, Number(coupon.get_qty || 1));
+      const percentOff = type === "bogo" ? 100 : Number(coupon.get_discount_percent || 100);
+      let rewardQty = Math.floor(eligible.reduce((sum, item) => sum + Number(item.quantity || 0), 0) / (buyQty + getQty)) * getQty;
+      const rewardPrices = eligible.flatMap((item) => Array.from({ length: Math.max(0, Number(item.quantity) || 0) }, () => Number(item.unit_price) || 0)).sort((a, b) => a - b);
+      while (rewardQty-- > 0 && rewardPrices.length) discountAmount += rewardPrices.shift() * percentOff / 100;
+    }
+
+    res.json({ coupon, eligible_subtotal: eligibleSubtotal, discount_amount: Math.min(eligibleSubtotal, Math.round(discountAmount)) });
+  } catch (err) {
+    console.error("Validate coupon error:", err);
+    res.status(500).json({ error: "Failed to validate coupon." });
+  }
+});
+
 router.get("/coupons", async (_req, res) => {
   try {
     const result = await pool.query("SELECT * FROM coupons ORDER BY id DESC");
@@ -41,11 +94,17 @@ router.post("/coupons", requireAdmin, async (req, res) => {
   try {
     const b = req.body || {};
     const result = await pool.query(
-      `INSERT INTO coupons (code, discount_percentage, valid_from, valid_to, minimum_purchase_amount, applies_to, products, categories, collections, variants)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      `INSERT INTO coupons (code, discount_type, discount_percentage, discount_amount, buy_qty, get_qty, get_discount_percent, tiers_json, valid_from, valid_to, minimum_purchase_amount, applies_to, products, categories, collections, variants, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
       [
         (b.code || "").toUpperCase().trim(),
+        b.discount_type || "percentage",
         Number(b.discount_percentage) || 0,
+        Number(b.discount_amount) || 0,
+        Math.max(1, Number(b.buy_qty) || 1),
+        Math.max(1, Number(b.get_qty) || 1),
+        Number(b.get_discount_percent ?? 100),
+        JSON.stringify(b.tiers_json || []),
         b.valid_from || null,
         b.valid_to || null,
         Number(b.minimum_purchase_amount) || 0,
@@ -54,6 +113,7 @@ router.post("/coupons", requireAdmin, async (req, res) => {
         JSON.stringify(b.categories || []),
         JSON.stringify(b.collections || []),
         JSON.stringify(b.variants || []),
+        b.is_active !== false,
       ]
     );
     res.status(201).json(result.rows[0]);
@@ -72,13 +132,21 @@ router.patch("/coupons/:id", requireAdmin, async (req, res) => {
 
     const result = await pool.query(
       `UPDATE coupons SET
-        code = $1, discount_percentage = $2, valid_from = $3, valid_to = $4,
-        minimum_purchase_amount = $5, applies_to = $6, products = $7,
-        categories = $8, collections = $9, variants = $10
-       WHERE id = $11 RETURNING *`,
+        code = $1, discount_type = $2, discount_percentage = $3, discount_amount = $4,
+        buy_qty = $5, get_qty = $6, get_discount_percent = $7, tiers_json = $8,
+        valid_from = $9, valid_to = $10, minimum_purchase_amount = $11,
+        applies_to = $12, products = $13, categories = $14, collections = $15,
+        variants = $16, is_active = $17
+       WHERE id = $18 RETURNING *`,
       [
         b.code !== undefined ? b.code.toUpperCase().trim() : cur.code,
+        b.discount_type ?? cur.discount_type ?? "percentage",
         b.discount_percentage !== undefined ? Number(b.discount_percentage) : Number(cur.discount_percentage),
+        b.discount_amount !== undefined ? Number(b.discount_amount) : Number(cur.discount_amount || 0),
+        b.buy_qty !== undefined ? Math.max(1, Number(b.buy_qty) || 1) : Number(cur.buy_qty || 1),
+        b.get_qty !== undefined ? Math.max(1, Number(b.get_qty) || 1) : Number(cur.get_qty || 1),
+        b.get_discount_percent !== undefined ? Number(b.get_discount_percent) : Number(cur.get_discount_percent || 100),
+        JSON.stringify(b.tiers_json !== undefined ? b.tiers_json : cur.tiers_json || []),
         b.valid_from !== undefined ? (b.valid_from || null) : cur.valid_from,
         b.valid_to !== undefined ? (b.valid_to || null) : cur.valid_to,
         b.minimum_purchase_amount !== undefined ? Number(b.minimum_purchase_amount) : Number(cur.minimum_purchase_amount),
@@ -87,6 +155,7 @@ router.patch("/coupons/:id", requireAdmin, async (req, res) => {
         JSON.stringify(b.categories !== undefined ? b.categories : cur.categories),
         JSON.stringify(b.collections !== undefined ? b.collections : cur.collections),
         JSON.stringify(b.variants !== undefined ? b.variants : cur.variants),
+        b.is_active !== undefined ? Boolean(b.is_active) : cur.is_active !== false,
         req.params.id,
       ]
     );
