@@ -407,7 +407,32 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
               },
               to: [{ email: alert.email }],
               subject: `${hydrated.title} is Back in Stock!`,
-              htmlContent: `<p>Good news! <strong>${hydrated.title}</strong> is back in stock at LBC MOTO.</p><p><a href="https://lbcmoto.vercel.app/product/${hydrated.slug || hydrated.id}">View Product</a></p>`,
+              htmlContent: `
+                <div style="font-family:Arial,sans-serif;background:#0a0c10;color:#ffffff;padding:32px 16px;">
+                  <div style="max-width:560px;margin:0 auto;background:#10141d;border:1px solid #262b36;border-radius:16px;overflow:hidden;">
+                    <div style="background:#111;padding:24px;text-align:center;border-bottom:2px solid #FECD08;">
+                      <img src="https://lbcmoto.vercel.app/images/lbcmoto-logo.png" alt="LBC MOTO" style="height:40px;object-fit:contain;" />
+                    </div>
+                    <div style="padding:28px 24px;">
+                      <div style="display:inline-block;background:#FECD08;color:#111;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:1px;">Back in Stock</div>
+                      <h2 style="margin:14px 0 8px;font-size:20px;line-height:1.35;color:#ffffff;">${hydrated.title}</h2>
+                      <p style="margin:0 0 18px;font-size:14px;color:#a1a1aa;line-height:1.6;">
+                        Good news! The gear you were waiting for is now restocked and ready to dispatch from our Bengaluru warehouse.
+                      </p>
+                      <div style="background:#07090d;border:1px solid #262b36;border-radius:12px;padding:14px 16px;margin-bottom:22px;">
+                        <div style="font-size:12px;color:#a1a1aa;">Price</div>
+                        <div style="font-size:20px;font-weight:800;color:#FECD08;">₹${Number(hydrated.price || 0).toLocaleString("en-IN")}</div>
+                      </div>
+                      <a href="https://lbcmoto.vercel.app/product/${hydrated.slug || hydrated.id}" style="display:inline-block;background:#FECD08;color:#111111;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:1px;padding:12px 24px;border-radius:10px;text-decoration:none;">
+                        Shop Now →
+                      </a>
+                    </div>
+                    <div style="padding:16px 24px;background:#07090d;border-top:1px solid #262b36;font-size:11px;color:#71717a;text-align:center;">
+                      LBC MOTO • Live by Compass. Not by Time. • support@lbcmoto.com
+                    </div>
+                  </div>
+                </div>
+              `,
             }),
           }).catch(() => {});
           await pool.query("UPDATE stock_alerts SET notified = TRUE WHERE id = $1", [alert.id]).catch(() => {});
