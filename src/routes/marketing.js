@@ -372,4 +372,31 @@ router.post("/contact", async (req, res) => {
   }
 });
 
+// --- STOCK ALERTS (NOTIFY ME) ---
+router.post("/stock-alerts", async (req, res) => {
+  try {
+    const { product_id, email } = req.body || {};
+    if (!product_id || !email || !String(email).includes("@")) {
+      return res.status(400).json({ error: "Valid product_id and email are required" });
+    }
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS stock_alerts (
+        id SERIAL PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        email TEXT NOT NULL,
+        notified BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await pool.query(
+      `INSERT INTO stock_alerts (product_id, email) VALUES ($1, $2)`,
+      [String(product_id), String(email).trim().toLowerCase()]
+    );
+    res.status(201).json({ success: true, message: "You will be notified when this item is back in stock." });
+  } catch (err) {
+    console.error("Stock alert error:", err);
+    res.status(500).json({ error: "Failed to save stock alert" });
+  }
+});
+
 export default router;
