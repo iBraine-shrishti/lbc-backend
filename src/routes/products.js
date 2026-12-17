@@ -388,6 +388,29 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
 
     await client.query("COMMIT");
     const [hydrated] = await hydrateProducts([updatedRes.rows[0]]);
+    if (Number(hydrated?.stock_quantity || 0) > 0 && process.env.BREVO_API_KEY) {
+      pool.query(
+        `SELECT id, email FROM stock_alerts WHERE (product_id = $1 OR product_id = $2) AND notified = FALSE`,
+        [String(hydrated.id), String(hydrated.slug || "")]
+      ).then(async (alertsRes) => {
+        for (const alert of alertsRes.rows) {
+          await fetch("https://api.brevo.com/v3/smtp/email", {
+            method: "POST",
+            headers: {
+              "api-key": String(process.env.BREVO_API_KEY).trim(),
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              sender: { name: "LBC MOTO", email: "support@lbcmoto.com" },
+              to: [{ email: alert.email }],
+              subject: `${hydrated.title} is Back in Stock!`,
+              htmlContent: `<p>Good news! <strong>${hydrated.title}</strong> is back in stock at LBC MOTO.</p><p><a href="https://lbcmoto.vercel.app/product/${hydrated.slug || hydrated.id}">View Product</a></p>`,
+            }),
+          }).catch(() => {});
+          await pool.query("UPDATE stock_alerts SET notified = TRUE WHERE id = $1", [alert.id]).catch(() => {});
+        }
+      }).catch(() => {});
+    }
     res.json(hydrated);
   } catch (err) {
     await client.query("ROLLBACK");
