@@ -401,7 +401,10 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              sender: { name: "LBC MOTO", email: "support@lbcmoto.com" },
+              sender: {
+                name: "LBC MOTO",
+                email: (process.env.EMAIL_FROM || process.env.SMTP_USER || "support@lbcmoto.com").replace(/.*<([^>]+)>.*/, "$1").trim(),
+              },
               to: [{ email: alert.email }],
               subject: `${hydrated.title} is Back in Stock!`,
               htmlContent: `<p>Good news! <strong>${hydrated.title}</strong> is back in stock at LBC MOTO.</p><p><a href="https://lbcmoto.vercel.app/product/${hydrated.slug || hydrated.id}">View Product</a></p>`,
