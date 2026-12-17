@@ -408,26 +408,32 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
               to: [{ email: alert.email }],
               subject: `${hydrated.title} is Back in Stock!`,
               htmlContent: `
-                <div style="font-family:Arial,sans-serif;background:#0a0c10;color:#ffffff;padding:32px 16px;">
-                  <div style="max-width:560px;margin:0 auto;background:#10141d;border:1px solid #262b36;border-radius:16px;overflow:hidden;">
-                    <div style="background:#111;padding:24px;text-align:center;border-bottom:2px solid #FECD08;">
-                      <img src="https://lbcmoto.vercel.app/images/lbcmoto-logo.png" alt="LBC MOTO" style="height:40px;object-fit:contain;" />
+                <div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:32px 16px;color:#111827;">
+                  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+                    <div style="padding:20px 24px;text-align:center;background:#ffffff;">
+                      <img src="https://lbc-admin-sepia.vercel.app/images/lbc-moto-dark.png" alt="LBC MOTO" style="height:40px;object-fit:contain;" />
                     </div>
-                    <div style="padding:28px 24px;">
-                      <div style="display:inline-block;background:#FECD08;color:#111;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:1px;">Back in Stock</div>
-                      <h2 style="margin:14px 0 8px;font-size:20px;line-height:1.35;color:#ffffff;">${hydrated.title}</h2>
-                      <p style="margin:0 0 18px;font-size:14px;color:#a1a1aa;line-height:1.6;">
-                        Good news! The gear you were waiting for is now restocked and ready to dispatch from our Bengaluru warehouse.
-                      </p>
-                      <div style="background:#07090d;border:1px solid #262b36;border-radius:12px;padding:14px 16px;margin-bottom:22px;">
-                        <div style="font-size:12px;color:#a1a1aa;">Price</div>
-                        <div style="font-size:20px;font-weight:800;color:#FECD08;">₹${Number(hydrated.price || 0).toLocaleString("en-IN")}</div>
-                      </div>
-                      <a href="https://lbcmoto.vercel.app/product/${hydrated.slug || hydrated.id}" style="display:inline-block;background:#FECD08;color:#111111;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:1px;padding:12px 24px;border-radius:10px;text-decoration:none;">
-                        Shop Now →
-                      </a>
+                    <div style="background:#dc2626;color:#ffffff;text-align:center;padding:28px 20px;">
+                      <div style="width:42px;height:42px;line-height:42px;border-radius:50%;background:#ffffff;color:#dc2626;font-size:24px;font-weight:900;margin:0 auto 12px;">!</div>
+                      <div style="font-size:30px;font-weight:900;letter-spacing:2px;text-transform:uppercase;margin:0;">BACK IN STOCK</div>
+                      <div style="font-size:14px;margin-top:6px;opacity:0.95;">your product is now available for purchase</div>
                     </div>
-                    <div style="padding:16px 24px;background:#07090d;border-top:1px solid #262b36;font-size:11px;color:#71717a;text-align:center;">
+                    <table width="100%" cellpadding="0" cellspacing="0" style="padding:28px 24px;background:#ffffff;">
+                      <tr>
+                        <td width="42%" style="vertical-align:top;padding-right:18px;">
+                          <img src="${hydrated.image ? (hydrated.image.startsWith('http') ? hydrated.image : 'https://lbcmoto.vercel.app' + hydrated.image) : ''}" alt="${hydrated.title}" style="width:100%;max-width:210px;border-radius:8px;border:1px solid #e5e7eb;object-fit:cover;" />
+                        </td>
+                        <td width="58%" style="vertical-align:middle;">
+                          <h2 style="margin:0 0 10px;font-size:18px;line-height:1.35;color:#111827;text-transform:uppercase;">${hydrated.title}</h2>
+                          <div style="font-size:22px;font-weight:900;color:#111827;margin-bottom:14px;">₹${Number(hydrated.price || 0).toLocaleString("en-IN")}</div>
+                          <a href="https://lbcmoto.vercel.app/product/${hydrated.slug || hydrated.id}" style="display:inline-block;background:#FECD08;color:#111111;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:8px;text-decoration:none;">
+                            SHOP NOW &#9654;
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                    <div style="border-top:3px solid #dc2626;margin:0 24px;"></div>
+                    <div style="padding:18px 24px;background:#ffffff;font-size:11px;color:#6b7280;text-align:center;">
                       LBC MOTO • Live by Compass. Not by Time. • support@lbcmoto.com
                     </div>
                   </div>
