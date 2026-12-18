@@ -408,7 +408,8 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
               to: [{ email: alert.email }],
               subject: `${hydrated.title} is Back in Stock!`,
               htmlContent: `
-                <div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:32px 16px;color:#111827;">
+                <style>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Rajdhani:wght@700;800&display=swap');</style>
+                <div style="font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;background:#f4f4f5;padding:32px 16px;color:#111827;">
                   <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
                     <div style="padding:20px 24px;text-align:center;background:#ffffff;">
                       <img src="https://lbc-admin-sepia.vercel.app/images/lbc-moto-dark.png" alt="LBC MOTO" style="height:40px;object-fit:contain;" />
