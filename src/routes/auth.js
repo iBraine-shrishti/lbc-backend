@@ -1,4 +1,6 @@
 import express from "express";
+import crypto from "crypto";
+import nodemailer from "nodemailer";
 import pool from "../db/pool.js";
 import { hashPassword, requireAdmin } from "../utils/helpers.js";
 
@@ -339,6 +341,123 @@ router.delete("/admin-users/:id", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("Delete admin user error:", err);
     res.status(500).json({ error: "Failed to delete admin user" });
+  }
+});
+
+// --- CUSTOMER FORGOT / RESET PASSWORD ---
+router.post("/customer/forgot-password", async (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+
+    const custRes = await pool.query(
+      "SELECT id, email, first_name FROM customers WHERE LOWER(email) = $1 LIMIT 1",
+      [cleanEmail]
+    );
+    const cust = custRes.rows[0];
+    if (!cust) {
+      return res.status(404).json({ error: "No account found with this email address." });
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const codeHash = hashPassword(code);
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+    await pool.query(
+      "UPDATE password_reset_tokens SET used = TRUE WHERE LOWER(email) = $1 AND used = FALSE",
+      [cleanEmail]
+    );
+    await pool.query(
+      `INSERT INTO password_reset_tokens (customer_id, email, code_hash, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [cust.id, cleanEmail, codeHash, expiresAt]
+    );
+
+    let emailSent = false;
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT) || 587,
+        secure: Number(process.env.SMTP_PORT) === 465,
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+        },
+      });
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER,
+        to: cleanEmail,
+        subject: "LBC Moto Password Reset Code",
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;background:#0A0C10;color:#fff;border-radius:12px;">
+            <h2 style="color:#FECD08;margin:0 0 12px;">LBC MOTO Password Reset</h2>
+            <p style="color:#d4d4d8;font-size:14px;">Hi ${cust.first_name || "Rider"}, use the 6-digit code below to reset your password. It expires in 30 minutes.</p>
+            <div style="font-size:32px;font-weight:900;letter-spacing:8px;color:#FECD08;background:#11151E;padding:16px;text-align:center;border-radius:10px;margin:20px 0;">${code}</div>
+            <p style="color:#a1a1aa;font-size:12px;">If you did not request this, you can safely ignore this email.</p>
+          </div>
+        `,
+      });
+      emailSent = true;
+    } else {
+      console.log(`[PASSWORD RESET] ${cleanEmail} -> code: ${code}`);
+    }
+
+    return res.json({
+      success: true,
+      email_sent: emailSent,
+      message: emailSent
+        ? "A 6-digit reset code has been sent to your email."
+        : "Reset code generated (configure SMTP env vars to send real emails).",
+      ...(emailSent ? {} : { dev_code: code }),
+    });
+  } catch (err) {
+    console.error("Forgot password error:", err);
+    return res.status(500).json({ error: "Failed to initiate password reset." });
+  }
+});
+
+router.post("/customer/reset-password", async (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
+    const code = String(req.body?.code || "").trim();
+    const newPassword = String(req.body?.new_password || "");
+
+    if (!cleanEmail || !code || newPassword.length < 6) {
+      return res.status(400).json({
+        error: "Valid email, 6-digit code, and new password (min 6 chars) are required.",
+      });
+    }
+
+    const tokenRes = await pool.query(
+      `SELECT id, customer_id, code_hash, expires_at
+       FROM password_reset_tokens
+       WHERE LOWER(email) = $1 AND used = FALSE
+       ORDER BY id DESC LIMIT 1`,
+      [cleanEmail]
+    );
+    const tokenRow = tokenRes.rows[0];
+    if (!tokenRow) {
+      return res.status(400).json({ error: "No active reset request found. Please request a new code." });
+    }
+    if (new Date(tokenRow.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: "Reset code has expired. Please request a new code." });
+    }
+    if (tokenRow.code_hash !== hashPassword(code)) {
+      return res.status(400).json({ error: "Invalid 6-digit reset code." });
+    }
+
+    await pool.query("UPDATE customers SET password_hash = $1 WHERE id = $2", [
+      hashPassword(newPassword),
+      tokenRow.customer_id,
+    ]);
+    await pool.query("UPDATE password_reset_tokens SET used = TRUE WHERE id = $1", [tokenRow.id]);
+
+    return res.json({ success: true, message: "Password updated successfully. You can now sign in." });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    return res.status(500).json({ error: "Failed to reset password." });
   }
 });
 

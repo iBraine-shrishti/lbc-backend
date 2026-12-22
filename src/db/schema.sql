@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS products (
   old_price NUMERIC(12, 2),
   rating NUMERIC(3, 2) DEFAULT 5.0,
   is_sale BOOLEAN DEFAULT FALSE,
+  is_new_model BOOLEAN DEFAULT FALSE,
+  is_top_seller BOOLEAN DEFAULT FALSE,
   stock_quantity INTEGER DEFAULT 25,
   sku VARCHAR(120) DEFAULT '',
   video_url TEXT DEFAULT '',
@@ -58,6 +60,8 @@ CREATE TABLE IF NOT EXISTS products (
 ALTER TABLE products ADD COLUMN IF NOT EXISTS features JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS tech_chips JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_new_model BOOLEAN DEFAULT FALSE;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_top_seller BOOLEAN DEFAULT FALSE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS in_the_box JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS show_warranty_disclaimer BOOLEAN DEFAULT TRUE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS tab_visibility JSONB DEFAULT '{"features":true,"specs":true,"inTheBox":true,"reviews":true}'::jsonb;
@@ -264,5 +268,29 @@ CREATE TABLE IF NOT EXISTS homepage_banners (
   cta_link VARCHAR(255) DEFAULT '#products',
   sort_order INTEGER DEFAULT 0,
   is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS warranty_registrations (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) NOT NULL,
+  product_purchased VARCHAR(255) NOT NULL,
+  other_product_name VARCHAR(255) DEFAULT 'NA',
+  store_name VARCHAR(255) NOT NULL,
+  store_location VARCHAR(255) NOT NULL,
+  purchase_date DATE NOT NULL,
+  accepted_disclaimer BOOLEAN NOT NULL DEFAULT TRUE,
+  invoice_url TEXT DEFAULT '',
+  invoice_filename VARCHAR(255) DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id SERIAL PRIMARY KEY,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE,
+  email VARCHAR(255) NOT NULL,
+  code_hash VARCHAR(128) NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

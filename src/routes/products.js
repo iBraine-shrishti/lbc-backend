@@ -165,8 +165,8 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
 
     const insertRes = await client.query(
       `INSERT INTO products
-       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, tech_chips, bundles, in_the_box, show_warranty_disclaimer, tab_visibility, specifications, image)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
+       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, is_new_model, is_top_seller, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, tech_chips, bundles, in_the_box, show_warranty_disclaimer, tab_visibility, specifications, image)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
        RETURNING *`,
       [
         title,
@@ -179,6 +179,8 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
         body.old_price ? Number(body.old_price) : null,
         Number(body.rating) || 0,
         parseBool(body.is_sale, false),
+        parseBool(body.is_new_model, false),
+        parseBool(body.is_top_seller, false),
         body.stock_quantity !== undefined && body.stock_quantity !== "" && Number.isFinite(Number(body.stock_quantity))
           ? parseInt(body.stock_quantity, 10)
           : 0,
@@ -294,12 +296,12 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
     const updatedRes = await client.query(
       `UPDATE products SET
         title = $1, weight = $2, category = $3, description = $4, long_description = $5,
-        price = $6, old_price = $7, rating = $8, is_sale = $9, stock_quantity = $10,
-        sku = $11, video_url = $12, instagram_reel = $13, color = $14, material = $15,
-        size = $16, vendor = $17, model_number = $18, feature = $19, features = $20,
-        tech_chips = $21, bundles = $22, in_the_box = $23, show_warranty_disclaimer = $24,
-        tab_visibility = $25, specifications = $26, image = $27, updated_at = NOW()
-       WHERE id = $28 RETURNING *`,
+        price = $6, old_price = $7, rating = $8, is_sale = $9, is_new_model = $10, is_top_seller = $11,
+        stock_quantity = $12, sku = $13, video_url = $14, instagram_reel = $15, color = $16,
+        material = $17, size = $18, vendor = $19, model_number = $20, feature = $21,
+        features = $22, tech_chips = $23, bundles = $24, in_the_box = $25, show_warranty_disclaimer = $26,
+        tab_visibility = $27, specifications = $28, image = $29, updated_at = NOW()
+       WHERE id = $30 RETURNING *`,
       [
         body.title !== undefined ? body.title : cur.title,
         body.weight !== undefined ? body.weight : cur.weight,
@@ -310,6 +312,8 @@ router.patch("/products/:slug", requireAdmin, upload.any(), async (req, res) => 
         body.old_price !== undefined ? (body.old_price ? Number(body.old_price) : null) : cur.old_price,
         body.rating !== undefined ? Number(body.rating) : Number(cur.rating),
         body.is_sale !== undefined ? parseBool(body.is_sale) : cur.is_sale,
+        body.is_new_model !== undefined ? parseBool(body.is_new_model) : Boolean(cur.is_new_model),
+        body.is_top_seller !== undefined ? parseBool(body.is_top_seller) : Boolean(cur.is_top_seller),
         body.stock_quantity !== undefined ? parseInt(body.stock_quantity, 10) : cur.stock_quantity,
         body.sku !== undefined ? body.sku : cur.sku,
         body.video_url !== undefined ? body.video_url : cur.video_url,
@@ -476,12 +480,12 @@ router.post("/products/:slug/duplicate", requireAdmin, async (req, res) => {
     const newSlug = `${src.slug}-copy-${Date.now().toString().slice(-4)}`;
     const ins = await client.query(
       `INSERT INTO products
-       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, tech_chips, bundles, in_the_box, show_warranty_disclaimer, tab_visibility, specifications, image, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,0)
+       (title, slug, weight, category, description, long_description, price, old_price, rating, is_sale, is_new_model, is_top_seller, stock_quantity, sku, video_url, instagram_reel, color, material, size, vendor, model_number, feature, features, tech_chips, bundles, in_the_box, show_warranty_disclaimer, tab_visibility, specifications, image, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,0)
        RETURNING *`,
       [
         newTitle, newSlug, src.weight, src.category, src.description, src.long_description,
-        src.price, src.old_price, src.rating, src.is_sale, src.stock_quantity,
+        src.price, src.old_price, src.rating, src.is_sale, Boolean(src.is_new_model), Boolean(src.is_top_seller), src.stock_quantity,
         src.sku ? `${src.sku}-COPY` : "", src.video_url, src.instagram_reel, src.color,
         src.material, src.size, src.vendor, src.model_number, src.feature,
         JSON.stringify(src.features || []), JSON.stringify(src.tech_chips || []),

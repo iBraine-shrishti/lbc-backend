@@ -412,6 +412,16 @@ router.post("/newsletter", async (req, res) => {
   }
 });
 
+router.delete("/newsletter/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM newsletter_subscribers WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete newsletter subscriber error:", err);
+    res.status(500).json({ error: "Failed to delete subscriber" });
+  }
+});
+
 // --- CONTACT INQUIRIES ---
 router.get("/contact", requireAdmin, async (_req, res) => {
   try {
@@ -420,6 +430,16 @@ router.get("/contact", requireAdmin, async (_req, res) => {
   } catch (err) {
     console.error("Get contact inquiries error:", err);
     res.status(500).json({ error: "Failed to fetch contact inquiries" });
+  }
+});
+
+router.delete("/contact/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM contact_inquiries WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete contact inquiry error:", err);
+    res.status(500).json({ error: "Failed to delete inquiry" });
   }
 });
 

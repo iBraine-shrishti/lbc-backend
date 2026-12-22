@@ -128,4 +128,80 @@ router.delete("/banners/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// --- WARRANTY REGISTRATIONS ---
+router.get("/warranty-registrations", requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query("SELECT * FROM warranty_registrations ORDER BY created_at DESC");
+    res.json(result.rows);
+  } catch (err) {
+    console.error("List warranty registrations error:", err);
+    res.status(500).json({ error: "Failed to load warranty registrations" });
+  }
+});
+
+router.post("/warranty-registrations", upload.single("invoice"), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const email = String(b.email || "").trim();
+    const product_purchased = String(b.product_purchased || "").trim();
+    const other_product_name = String(b.other_product_name || "NA").trim() || "NA";
+    const store_name = String(b.store_name || "").trim();
+    const store_location = String(b.store_location || "").trim();
+    const purchase_date = String(b.purchase_date || "").trim();
+    const accepted_disclaimer = parseBool(b.accepted_disclaimer, false);
+
+    if (!email || !product_purchased || !store_name || !store_location || !purchase_date) {
+      return res.status(400).json({ error: "Please fill in all required fields." });
+    }
+    if (!accepted_disclaimer) {
+      return res.status(400).json({ error: "Please accept the warranty disclaimer to continue." });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: "Please upload your Invoice/Bill (PDF or image, max 1 MB)." });
+    }
+    if (req.file.size > 1024 * 1024) {
+      return res.status(400).json({ error: "Invoice/Bill file size must be 1 MB or smaller." });
+    }
+
+    const invoice_url = fileToMediaUrl(req.file);
+    const invoice_filename = req.file.originalname || "invoice";
+
+    const result = await pool.query(
+      `INSERT INTO warranty_registrations
+        (email, product_purchased, other_product_name, store_name, store_location, purchase_date, accepted_disclaimer, invoice_url, invoice_filename)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, email, product_purchased, other_product_name, store_name, store_location, purchase_date, invoice_filename, created_at`,
+      [
+        email,
+        product_purchased,
+        other_product_name,
+        store_name,
+        store_location,
+        purchase_date,
+        accepted_disclaimer,
+        invoice_url,
+        invoice_filename,
+      ]
+    );
+
+    res.status(201).json({
+      success: true,
+      registration: result.rows[0],
+    });
+  } catch (err) {
+    console.error("Create warranty registration error:", err);
+    res.status(500).json({ error: "Failed to submit warranty registration." });
+  }
+});
+
+router.delete("/warranty-registrations/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM warranty_registrations WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete warranty registration error:", err);
+    res.status(500).json({ error: "Failed to delete warranty registration" });
+  }
+});
+
 export default router;
