@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "crypto";
 import nodemailer from "nodemailer";
 import pool from "../db/pool.js";
 import { requireAdmin } from "../utils/helpers.js";
@@ -757,6 +758,55 @@ router.post("/orders/:id/send-invoice-email", requireAdmin, async (req, res) => 
     console.error("Send invoice email error:", err);
     const msg = err && err.message ? err.message : "Failed to send invoice email";
     res.status(500).json({ error: msg, message: msg });
+  }
+});
+
+function makeInvoiceSignature(order) {
+  const secret = process.env.JWT_SECRET || process.env.DATABASE_URL || "lbc_moto_invoice_secret";
+  const payload = `${order.id}:${order.order_number || ""}:${order.email || ""}`;
+  return crypto.createHmac("sha256", secret).update(payload).digest("hex").slice(0, 24);
+}
+
+// GET /api/orders/:id/invoice-share-link/ (admin-only, returns signed customer-safe invoice URL)
+router.get("/orders/:id/invoice-share-link", requireAdmin, async (req, res) => {
+  try {
+    const orderRes = await pool.query("SELECT id, order_number, email FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
+    const order = orderRes.rows[0];
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    const sig = makeInvoiceSignature(order);
+    const proto = (req.headers["x-forwarded-proto"] || req.protocol || "http").toString().split(",")[0].trim();
+    const host = (req.headers["x-forwarded-host"] || req.get("host") || "localhost:8000").toString().split(",")[0].trim();
+    const url = `${proto}://${host}/api/invoice-public/${order.id}?sig=${sig}`;
+    res.json({ url, sig });
+  } catch (err) {
+    console.error("Invoice share link error:", err);
+    res.status(500).json({ error: "Failed to generate invoice link" });
+  }
+});
+
+// GET /api/invoice-public/:id?sig=... (customer-facing signed invoice, no admin token exposed)
+router.get("/invoice-public/:id", async (req, res) => {
+  try {
+    const sig = String(req.query.sig || "").trim();
+    const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [req.params.id]);
+    const rawOrder = orderRes.rows[0];
+    if (!rawOrder) return res.status(404).send("Invoice not found");
+    const expected = makeInvoiceSignature(rawOrder);
+    if (!sig || sig !== expected) {
+      return res.status(403).send("Invalid or expired invoice link");
+    }
+    const [order] = await hydrateOrders([rawOrder]);
+    const settingsRes = await pool.query("SELECT * FROM store_settings ORDER BY id ASC LIMIT 1").catch(() => ({ rows: [] }));
+    const settings = settingsRes.rows[0] || {};
+    const html = buildLbcInvoiceHtml(order, settings).replace(
+      "</body>",
+      `<div class="no-print" style="text-align:center;margin:28px 0 12px"><button onclick="window.print()" style="background:#FECD08;color:#111;border:none;padding:12px 28px;border-radius:10px;font-weight:900;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">Print / Save Invoice PDF</button></div></body>`
+    );
+    res.setHeader("Content-Type", "text/html");
+    res.send(html);
+  } catch (err) {
+    console.error("Public invoice error:", err);
+    res.status(500).send("Error loading invoice");
   }
 });
 
