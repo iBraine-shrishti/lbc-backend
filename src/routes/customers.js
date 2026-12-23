@@ -10,18 +10,27 @@ router.get("/", requireAdmin, async (req, res) => {
     const search = (req.query.search || "").trim().toLowerCase();
     const result = await pool.query(`
       SELECT
-        c.*,
+        c.id,
+        c.first_name,
+        c.last_name,
+        c.email,
+        c.phone,
+        c.address,
+        c.city,
+        c.state,
+        c.pincode,
+        c.created_at,
         COALESCE(NULLIF(c.city, ''), MAX(o.city), '') AS city,
         COALESCE(NULLIF(c.state, ''), MAX(o.state), '') AS state,
         COUNT(o.id) FILTER (WHERE o.is_deleted = FALSE)::int AS orders_count,
         COALESCE(SUM(o.total_price) FILTER (WHERE o.is_deleted = FALSE), 0)::numeric AS total_spent
       FROM customers c
       LEFT JOIN orders o ON LOWER(o.email) = LOWER(c.email)
-      GROUP BY c.id
+      GROUP BY c.id, c.first_name, c.last_name, c.email, c.phone, c.address, c.city, c.state, c.pincode, c.created_at
       ORDER BY c.created_at DESC
     `);
 
-    let rows = result.rows.map((r) => ({
+    let rows = result.rows.map(({ password_hash: _ph, ...r }) => ({
       ...r,
       total_spent: Number(r.total_spent || 0),
     }));

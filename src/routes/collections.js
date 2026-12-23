@@ -1,6 +1,6 @@
 import express from "express";
 import pool from "../db/pool.js";
-import { fileToMediaUrl, requireAdmin, slugify, upload } from "../utils/helpers.js";
+import { fileToMediaUrl, parseBool, requireAdmin, slugify, upload } from "../utils/helpers.js";
 
 const router = express.Router();
 
@@ -68,7 +68,7 @@ router.get("/:id", async (req, res) => {
 // POST /api/collections/
 router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
   try {
-    const { title, category = "Accessories", description = "" } = req.body || {};
+    const { title, category = "Accessories", description = "", badge = "", is_bestseller = false } = req.body || {};
     if (!title || !title.trim()) {
       return res.status(400).json({ error: "Title is required", errors: { title: "Category title is required" } });
     }
@@ -76,9 +76,9 @@ router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
     const image = req.file ? fileToMediaUrl(req.file) : req.body.image || "";
 
     const result = await pool.query(
-      `INSERT INTO collections (title, slug, category, description, image)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [title, slug, category, description, image]
+      `INSERT INTO collections (title, slug, category, description, image, badge, is_bestseller)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [title, slug, category, description, image, String(badge || "").trim(), parseBool(is_bestseller, false)]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -98,13 +98,15 @@ router.patch("/:id", requireAdmin, upload.single("image"), async (req, res) => {
     const title = req.body.title !== undefined ? req.body.title : cur.title;
     const category = req.body.category !== undefined ? req.body.category : cur.category;
     const description = req.body.description !== undefined ? req.body.description : cur.description;
+    const badge = req.body.badge !== undefined ? String(req.body.badge || "").trim() : (cur.badge || "");
+    const is_bestseller = req.body.is_bestseller !== undefined ? parseBool(req.body.is_bestseller, false) : Boolean(cur.is_bestseller);
     const image = req.file ? fileToMediaUrl(req.file) : req.body.image !== undefined ? req.body.image : cur.image;
 
     const result = await pool.query(
       `UPDATE collections
-       SET title = $1, category = $2, description = $3, image = $4, updated_at = NOW()
-       WHERE id = $5 RETURNING *`,
-      [title, category, description, image, id]
+       SET title = $1, category = $2, description = $3, image = $4, badge = $5, is_bestseller = $6, updated_at = NOW()
+       WHERE id = $7 RETURNING *`,
+      [title, category, description, image, badge, is_bestseller, id]
     );
     res.json(result.rows[0]);
   } catch (err) {

@@ -17,9 +17,14 @@ CREATE TABLE IF NOT EXISTS collections (
   category VARCHAR(120) DEFAULT 'Accessories',
   description TEXT DEFAULT '',
   image TEXT DEFAULT '',
+  badge VARCHAR(80) DEFAULT '',
+  is_bestseller BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE collections ADD COLUMN IF NOT EXISTS badge VARCHAR(80) DEFAULT '';
+ALTER TABLE collections ADD COLUMN IF NOT EXISTS is_bestseller BOOLEAN DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY,
@@ -292,5 +297,14 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   code_hash VARCHAR(128) NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL,
   used BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS brands (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  logo_url TEXT DEFAULT '',
+  sort_order INTEGER DEFAULT 0,
+  is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

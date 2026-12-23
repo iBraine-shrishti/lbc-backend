@@ -204,4 +204,83 @@ router.delete("/warranty-registrations/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// --- OFFICIAL BRANDS ---
+router.get("/brands", async (req, res) => {
+  try {
+    const includeInactive = req.query.all === "1" || req.query.all === "true";
+    const result = await pool.query(
+      includeInactive
+        ? "SELECT * FROM brands ORDER BY sort_order ASC, id ASC"
+        : "SELECT * FROM brands WHERE is_active = TRUE ORDER BY sort_order ASC, id ASC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error("List brands error:", err);
+    res.status(500).json({ error: "Failed to load brands" });
+  }
+});
+
+router.post("/brands", requireAdmin, upload.single("logo"), async (req, res) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ error: "Brand name is required" });
+    }
+    const logo_url = req.file ? fileToMediaUrl(req.file) : String(req.body?.logo_url || "").trim();
+    const sort_order = Number.isFinite(Number(req.body?.sort_order))
+      ? parseInt(req.body.sort_order, 10)
+      : 0;
+    const is_active = req.body?.is_active !== undefined ? parseBool(req.body.is_active, true) : true;
+
+    const result = await pool.query(
+      "INSERT INTO brands (name, logo_url, sort_order, is_active) VALUES ($1, $2, $3, $4) RETURNING *",
+      [name, logo_url, sort_order, is_active]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error("Create brand error:", err);
+    res.status(500).json({ error: "Failed to add brand" });
+  }
+});
+
+router.patch("/brands/:id", requireAdmin, upload.single("logo"), async (req, res) => {
+  try {
+    const existing = await pool.query("SELECT * FROM brands WHERE id = $1", [req.params.id]);
+    if (!existing.rows[0]) return res.status(404).json({ error: "Brand not found" });
+    const cur = existing.rows[0];
+
+    const name = req.body?.name !== undefined ? String(req.body.name).trim() || cur.name : cur.name;
+    const logo_url = req.file
+      ? fileToMediaUrl(req.file)
+      : req.body?.logo_url !== undefined
+      ? String(req.body.logo_url).trim()
+      : cur.logo_url;
+    const sort_order =
+      req.body?.sort_order !== undefined && Number.isFinite(Number(req.body.sort_order))
+        ? parseInt(req.body.sort_order, 10)
+        : cur.sort_order;
+    const is_active =
+      req.body?.is_active !== undefined ? parseBool(req.body.is_active, cur.is_active) : cur.is_active;
+
+    const result = await pool.query(
+      "UPDATE brands SET name = $1, logo_url = $2, sort_order = $3, is_active = $4 WHERE id = $5 RETURNING *",
+      [name, logo_url, sort_order, is_active, req.params.id]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Update brand error:", err);
+    res.status(500).json({ error: "Failed to update brand" });
+  }
+});
+
+router.delete("/brands/:id", requireAdmin, async (req, res) => {
+  try {
+    await pool.query("DELETE FROM brands WHERE id = $1", [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error("Delete brand error:", err);
+    res.status(500).json({ error: "Failed to delete brand" });
+  }
+});
+
 export default router;

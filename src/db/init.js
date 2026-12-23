@@ -178,6 +178,30 @@ export async function initDatabase() {
     );
   }
 
+  // 4. Seed Official Brands if empty
+  const brandsCheck = await pool.query("SELECT COUNT(*)::int AS cnt FROM brands");
+  if (brandsCheck.rows[0].cnt === 0) {
+    const defaultBrands = [
+      "LBC MOTO",
+      "CARPURIDE",
+      "AOOCCI",
+      "ASMAX",
+      "KEYWIG",
+      "XPLORER PRO",
+      "NovaX",
+      "AnchiLex",
+      "HyperKool",
+      "LDNIO",
+      "TUYU",
+    ];
+    for (let i = 0; i < defaultBrands.length; i++) {
+      await pool.query(
+        "INSERT INTO brands (name, sort_order, is_active) VALUES ($1, $2, TRUE)",
+        [defaultBrands[i], i + 1]
+      );
+    }
+  }
+
   console.log("PostgreSQL schema & seed data initialized successfully.");
 }
 

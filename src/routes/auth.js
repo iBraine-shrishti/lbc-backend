@@ -61,8 +61,6 @@ router.get("/dashboard-stats", requireAdmin, async (_req, res) => {
       collectionsCnt,
       customersCnt,
       couponsCnt,
-      blogsCnt,
-      faqsCnt,
       salesChart,
       topProducts,
     ] = await Promise.all([
@@ -72,8 +70,6 @@ router.get("/dashboard-stats", requireAdmin, async (_req, res) => {
       pool.query("SELECT COUNT(*)::int AS cnt FROM collections WHERE slug != 'top-selling-items'"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM customers"),
       pool.query("SELECT COUNT(*)::int AS cnt FROM coupons"),
-      pool.query("SELECT COUNT(*)::int AS cnt FROM blog_posts"),
-      pool.query("SELECT COUNT(*)::int AS cnt FROM faqs"),
       pool.query(`
         SELECT DATE(created_at) AS date, COALESCE(SUM(total_price), 0)::numeric AS sales
         FROM orders
@@ -110,8 +106,6 @@ router.get("/dashboard-stats", requireAdmin, async (_req, res) => {
         products_count: productsCnt.rows[0].cnt,
         collections_count: collectionsCnt.rows[0].cnt,
         coupons_count: couponsCnt.rows[0].cnt,
-        blogs_count: blogsCnt.rows[0].cnt,
-        faqs_count: faqsCnt.rows[0].cnt,
       },
       sales_chart: salesChart.rows.map((r) => ({
         date: r.date,
