@@ -128,29 +128,16 @@ router.post("/products", requireAdmin, upload.any(), async (req, res) => {
     const body = req.body || {};
     const files = req.files || [];
 
-    const title = (body.title || "").trim();
-    const numPrice = Number(body.price);
+    const title = (body.title || "").trim() || "Untitled Product";
+    const rawPrice = Number(body.price);
+    const numPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
     const category = (body.category || "").trim();
     const description = (body.description || "").trim();
-    const longDescriptionText = String(body.long_description || "").replace(/<[^>]+>/g, "").trim();
     const modelNumber = (body.model_number || "").trim();
     const mainFile = files.find((f) => f.fieldname === "image");
     const mainImage = mainFile ? fileToMediaUrl(mainFile) : (body.image || "").trim();
 
-    const errors = {};
-    if (!title) errors.title = "Product title is required";
-    if (!Number.isFinite(numPrice) || numPrice <= 0) errors.price = "Valid price greater than 0 is required";
-    if (!category) errors.category = "Category is required";
-    if (!description) errors.description = "Short Summary is required";
-    if (!longDescriptionText) errors.long_description = "Big Description is required";
-    if (!mainImage) errors.image = "Main Image is required";
-    if (!modelNumber) errors.model_number = "SKU / Model Number is required";
-    if (Object.keys(errors).length > 0) {
-      await client.query("ROLLBACK");
-      return res.status(400).json({ error: Object.values(errors).join(". "), errors });
-    }
-
-    const baseSlug = body.slug ? slugify(body.slug) : slugify(title);
+    const baseSlug = body.slug ? slugify(body.slug) : slugify(title || `product-${Date.now()}`);
     const slugCheck = await client.query("SELECT id FROM products WHERE slug = $1", [baseSlug]);
     const finalSlug = slugCheck.rows.length > 0 ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 

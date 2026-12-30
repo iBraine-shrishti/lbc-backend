@@ -283,4 +283,49 @@ router.delete("/brands/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// --- BUILD YOUR RIDE CONFIG ---
+async function ensureRideBuilderColumn() {
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS ride_builder_config JSONB DEFAULT '{}'::jsonb"
+  );
+}
+
+router.get("/ride-builder", async (_req, res) => {
+  try {
+    await ensureRideBuilderColumn();
+    const result = await pool.query(
+      "SELECT ride_builder_config FROM store_settings ORDER BY id ASC LIMIT 1"
+    );
+    const raw = result.rows[0]?.ride_builder_config || {};
+    res.json({
+      max_items: Number(raw.max_items) > 0 ? Math.min(20, Number(raw.max_items)) : 6,
+      config: raw.config && typeof raw.config === "object" ? raw.config : {},
+    });
+  } catch (err) {
+    console.error("Get ride builder config error:", err);
+    res.status(500).json({ error: "Failed to load Build Your Ride config" });
+  }
+});
+
+router.put("/ride-builder", requireAdmin, async (req, res) => {
+  try {
+    await ensureRideBuilderColumn();
+    const maxItems = Math.max(1, Math.min(20, parseInt(req.body?.max_items, 10) || 6));
+    const config =
+      req.body?.config && typeof req.body.config === "object" ? req.body.config : {};
+    const payload = JSON.stringify({ max_items: maxItems, config });
+    const result = await pool.query(
+      `UPDATE store_settings
+       SET ride_builder_config = $1::jsonb, updated_at = NOW()
+       WHERE id = (SELECT id FROM store_settings ORDER BY id ASC LIMIT 1)
+       RETURNING ride_builder_config`,
+      [payload]
+    );
+    res.json(result.rows[0]?.ride_builder_config || { max_items: maxItems, config });
+  } catch (err) {
+    console.error("Update ride builder config error:", err);
+    res.status(500).json({ error: "Failed to save Build Your Ride config" });
+  }
+});
+
 export default router;

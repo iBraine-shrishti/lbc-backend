@@ -29,7 +29,7 @@ router.get("/", async (_req, res) => {
         ) combined
         GROUP BY col_id
       ) agg ON agg.col_id = c.id
-      WHERE c.slug != 'top-selling-items'
+      WHERE c.slug NOT LIKE 'top-selling-items%' AND LOWER(TRIM(c.title)) != 'top selling items'
       ORDER BY c.id ASC
     `);
     res.json(result.rows);
@@ -68,7 +68,7 @@ router.get("/:id", async (req, res) => {
 // POST /api/collections/
 router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
   try {
-    const { title, category = "Accessories", description = "", badge = "", is_bestseller = false } = req.body || {};
+    const { title, category = "Accessories & Touring", description = "", badge = "", is_bestseller = false } = req.body || {};
     if (!title || !title.trim()) {
       return res.status(400).json({ error: "Title is required", errors: { title: "Category title is required" } });
     }
